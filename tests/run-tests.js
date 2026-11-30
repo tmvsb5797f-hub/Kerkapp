@@ -297,5 +297,15 @@ test('index.html bevat beveiliging (SVG sanitizer, HTTPS check, gehashte PIN), K
     assert.ok(html.includes('data-gemeente='), 'Apostrof-veilige data-gemeente attribuut ontbreekt');
 });
 
+test('Welkomstdia bevat geïntegreerde Meelees-QR rechts in PowerPoint, previews en Beamer Live', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const obsJs = fs.readFileSync(path.join(ROOT, 'js', 'obs-regie.js'), 'utf8');
+    assert.ok(html.includes('id="welkomToonMeeleesQrToggle"'), 'Welkomstdia Meelees-QR schakelaar ontbreekt');
+    assert.ok(html.includes('window.getVoorbeeldOfActieveMeeleesUrl'), 'getVoorbeeldOfActieveMeeleesUrl helper ontbreekt');
+    assert.ok(html.includes('Meekijken op telefoon'), 'Rechter Meelees-QR bijschrift ontbreekt in index.html');
+    assert.ok(!html.includes('Leest u mee op uw telefoon'), 'Oude losse 2e Meelees-QR dia staat nog in PowerPoint export');
+    assert.ok(obsJs.includes('Meekijken op telefoon'), 'Geïntegreerde Meelees-QR ontbreekt in Live Beamer (obs-regie.js)');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

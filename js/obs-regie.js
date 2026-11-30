@@ -28,10 +28,15 @@
         const gemeente = (window.getActieveGemeente ? window.getActieveGemeente() : "Bethelkerk Maassluis");
         const actieveItems = (typeof liturgieVolgorde !== 'undefined') ? liturgieVolgorde : [];
 
-        // 1. Welkomstdia
-        const zangLijst = actieveItems.filter(it => it.type === 'Zang').map(it => {
-            return (it.basisTitel || it.titel || '').split(' - ')[0].trim();
-        });
+        // 1. Welkomstdia (inclusief Schriftlezing en optionele Meelees-QR rechts)
+        const zangLijst = (typeof window.genereerStandaardZangLijst === 'function')
+            ? window.genereerStandaardZangLijst('afkorting')
+            : actieveItems.filter(it => it.type === 'Zang').map(it => (it.basisTitel || it.titel || '').split(' - ')[0].trim());
+        const bijbelLijst = (typeof window.getWelkomstdiaBijbelLijst === 'function')
+            ? window.getWelkomstdiaBijbelLijst()
+            : actieveItems.filter(it => it.type === 'Schriftlezing').map(it => (it.titel || '').replace(' (HSV)', ''));
+        const toonMeeleesQr = (typeof window.meeleesAan === 'function') ? window.meeleesAan() : true;
+        const meeleesUrl = (typeof window.getVoorbeeldOfActieveMeeleesUrl === 'function') ? window.getVoorbeeldOfActieveMeeleesUrl() : '';
 
         slides.push({
             id: 'welkom-0',
@@ -41,6 +46,9 @@
             datum: datum,
             voorganger: voorganger,
             zangLijst: zangLijst,
+            bijbelLijst: bijbelLijst,
+            toonMeeleesQr: toonMeeleesQr,
+            meeleesUrl: meeleesUrl,
             regels: []
         });
 
@@ -213,7 +221,10 @@
                     gemeente: gemeente,
                     datum: datum,
                     voorganger: 'Welkom in de dienst',
-                    zangLijst: ['Weerklank Lied 116', 'Psalm 84', 'Lied 450'],
+                    zangLijst: ['Wk. 116', 'Ps. 84', 'Lied 450'],
+                    bijbelLijst: [],
+                    toonMeeleesQr: true,
+                    meeleesUrl: (typeof window.getVoorbeeldOfActieveMeeleesUrl === 'function') ? window.getVoorbeeldOfActieveMeeleesUrl() : '',
                     regels: []
                 },
                 {
@@ -1090,6 +1101,14 @@
 
         saveObsLiveState(state);
         updateObsModalSimulator();
+
+        // Zorg dat bij Live Beamer / Regie ook de live Meelees-pagina gepubliceerd is voor de QR-code op de welkomstdia
+        if (typeof window.meeleesAan === 'function' && window.meeleesAan() && typeof window.maakMeeleesLink === 'function' && Array.isArray(window.liturgieVolgorde) && window.liturgieVolgorde.length > 0) {
+            window.maakMeeleesLink().then(() => {
+                autoSyncObsLiveLiturgie();
+                updateObsModalSimulator();
+            }).catch(() => {});
+        }
 
         // Update URL inputs in modal tab 2 en tab 4
         const urlStream = getObsUrl('stream');
@@ -2337,26 +2356,65 @@ Van harte Gods zegen toegewenst!`;
 
     function renderWelkomSlideHtml(slide, isMini = false, isStream = false) {
         const tShadow = isStream ? 'text-shadow: 0 2px 10px rgba(0,0,0,0.95);' : '';
-        const zangItems = (slide.zangLijst || []).slice(0, 5).map(z => `<div style="margin:2px 0;">• ${escapeHtml(z)}</div>`).join('');
+        const font = (typeof window.getFont === 'function') ? window.getFont() : "'Segoe UI', Arial, sans-serif";
+        const toonQr = slide.toonMeeleesQr !== false;
+        const qrTargetUrl = slide.meeleesUrl || ((typeof window.getVoorbeeldOfActieveMeeleesUrl === 'function') ? window.getVoorbeeldOfActieveMeeleesUrl() : (location.origin + location.pathname + '?meelees=dienst'));
+        const qrImg = (toonQr && typeof maakQRDataURL === 'function') ? maakQRDataURL(qrTargetUrl, isMini ? 3 : 8, 2) : '';
 
         if (isMini) {
             return `
-                <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#ffffff;text-align:center;padding:10px;user-select:none;${tShadow}">
-                    <div style="font-size:14px;font-weight:800;letter-spacing:-0.02em;margin-bottom:2px;">Welkom</div>
-                    <div style="font-size:10px;font-weight:600;color:rgba(255,255,255,0.85);">${escapeHtml(slide.gemeente || 'Bethelkerk Maassluis')}</div>
-                    <div style="font-size:9px;color:rgba(255,255,255,0.7);">${escapeHtml(slide.datum || '')}</div>
-                    ${slide.voorganger ? `<div style="font-size:9px;color:rgba(255,255,255,0.95);margin-top:2px;">${escapeHtml(slide.voorganger)}</div>` : ''}
+                <div style="position:absolute;inset:0;color:#ffffff;font-family:${font};padding:8px 10px;user-select:none;${tShadow}">
+                    <div style="max-width:${qrImg ? '68%' : '100%'};">
+                        <div style="font-size:13px;font-weight:800;line-height:1.1;">${escapeHtml(slide.titel || 'Welkom')}</div>
+                        <div style="font-size:8.5px;font-weight:600;color:rgba(255,255,255,0.9);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(slide.gemeente || 'Bethelkerk Maassluis')}</div>
+                        <div style="font-size:7.5px;color:#CCCCCC;">${escapeHtml(slide.datum || '')}</div>
+                        ${slide.voorganger ? `<div style="font-size:8px;color:#FFFFFF;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(slide.voorganger)}</div>` : ''}
+                    </div>
+                    ${qrImg ? `<img src="${qrImg}" alt="QR" style="position:absolute;right:8px;top:18%;width:38px;height:38px;image-rendering:pixelated;" />` : ''}
                 </div>
             `;
         }
 
+        const leftMaxW = qrImg ? '34%' : '48%';
+        const midLeft = qrImg ? '41%' : '54%';
+        const midWidth = qrImg ? '32%' : '42%';
+        const bijbelW = qrImg ? '66%' : '88%';
+        const zangTekst = (slide.zangLijst || []).join('\n');
+        const bijbelTekst = (slide.bijbelLijst || []).join(' & ');
+        const iconVoorganger = window.PPT_BASE64_VOORGANGER ? `<img src="data:image/svg+xml;base64,${window.PPT_BASE64_VOORGANGER}" style="width:clamp(22px,2.8vw,40px);height:clamp(22px,2.8vw,40px);flex-shrink:0;" alt="" />` : '';
+        const iconMuziek = window.PPT_BASE64_MUZIEK ? `<img src="data:image/svg+xml;base64,${window.PPT_BASE64_MUZIEK}" style="width:clamp(22px,2.8vw,40px);height:clamp(22px,2.8vw,40px);flex-shrink:0;margin-top:0.15em;" alt="" />` : '';
+        const iconBoek = window.PPT_BASE64_BOEK ? `<img src="data:image/svg+xml;base64,${window.PPT_BASE64_BOEK}" style="width:clamp(22px,2.8vw,40px);height:clamp(22px,2.8vw,40px);flex-shrink:0;" alt="" />` : '';
+
         return `
-            <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#ffffff;text-align:center;padding:40px;user-select:none;${tShadow}">
-                <div style="font-size:clamp(44px, 6vw, 84px);font-weight:800;letter-spacing:-0.02em;margin-bottom:8px;">Welkom</div>
-                <div style="font-size:clamp(20px, 2.6vw, 38px);font-weight:600;color:rgba(255,255,255,0.9);margin-bottom:6px;">${escapeHtml(slide.gemeente || 'Bethelkerk Maassluis')}</div>
-                <div style="font-size:clamp(15px, 1.6vw, 24px);color:rgba(255,255,255,0.7);margin-bottom:14px;">${escapeHtml(slide.datum || '')}</div>
-                ${slide.voorganger ? `<div style="font-size:clamp(16px, 1.9vw, 28px);font-weight:600;color:rgba(255,255,255,0.95);margin-bottom:20px;">${escapeHtml(slide.voorganger)}</div>` : ''}
-                ${zangItems ? `<div style="font-size:clamp(13px, 1.4vw, 20px);color:rgba(255,255,255,0.8);max-width:800px;line-height:1.4;">${zangItems}</div>` : ''}
+            <div style="position:absolute;inset:0;color:#ffffff;font-family:${font};user-select:none;${tShadow}">
+                ${slide.titel !== '' ? `<div style="position:absolute;left:5%;top:12%;max-width:${leftMaxW};font-size:clamp(34px,5.2vw,76px);font-weight:700;line-height:1.1;">${escapeHtml(slide.titel || 'Welkom')}</div>` : ''}
+                ${slide.gemeente ? `<div style="position:absolute;left:5%;top:28%;max-width:${leftMaxW};font-size:clamp(16px,2.1vw,30px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(slide.gemeente)}</div>` : ''}
+                ${slide.datum ? `<div style="position:absolute;left:5%;top:37.5%;max-width:${leftMaxW};font-size:clamp(14px,1.85vw,27px);color:#CCCCCC;">${escapeHtml(slide.datum)}</div>` : ''}
+
+                ${slide.voorganger ? `
+                <div style="position:absolute;left:${midLeft};top:21.3%;width:${midWidth};display:flex;align-items:center;gap:0.65vw;">
+                    ${iconVoorganger}
+                    <span style="font-size:clamp(17px,2.25vw,33px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(slide.voorganger)}</span>
+                </div>` : ''}
+
+                ${zangTekst ? `
+                <div style="position:absolute;left:${midLeft};top:37.3%;width:${midWidth};max-height:42%;overflow:hidden;display:flex;align-items:flex-start;gap:0.65vw;">
+                    ${iconMuziek}
+                    <div style="font-size:clamp(15px,1.95vw,28px);line-height:1.52;white-space:pre-line;">${escapeHtml(zangTekst)}</div>
+                </div>` : ''}
+
+                ${bijbelTekst ? `
+                <div style="position:absolute;left:5%;top:81.7%;width:${bijbelW};display:flex;align-items:center;gap:0.65vw;">
+                    ${iconBoek}
+                    <span style="font-size:clamp(16px,2.15vw,31px);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(bijbelTekst)}</span>
+                </div>` : ''}
+
+                ${qrImg ? `
+                <div style="position:absolute;left:73.5%;top:21%;width:22%;display:flex;flex-direction:column;align-items:center;text-align:center;">
+                    <img src="${qrImg}" alt="Meelees QR-code" style="width:clamp(110px,18.5vw,280px);height:clamp(110px,18.5vw,280px);image-rendering:pixelated;" />
+                    <div style="font-size:clamp(13px,1.6vw,23px);font-weight:700;color:#FFFFFF;margin-top:0.7vw;line-height:1.2;">Meekijken op telefoon</div>
+                    <div style="font-size:clamp(11px,1.35vw,19px);color:#CCCCCC;margin-top:0.2vw;line-height:1.2;">Scan met uw camera</div>
+                </div>` : ''}
             </div>
         `;
     }
