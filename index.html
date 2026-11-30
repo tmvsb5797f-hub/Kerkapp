@@ -15506,9 +15506,9 @@ Antwoord UITSLUITEND in valide JSON:
         tekenSlidePreview();
     };
 
-    function berekenWelkomLiedOpmaak(regels, heeftVoorganger, heeftQr) {
+    function berekenWelkomLiedOpmaak(regels, heeftVoorganger, heeftQr, isKruisModus = false) {
         const lijst = Array.isArray(regels) ? regels.filter(Boolean) : [];
-        const charsPerLine = heeftQr ? 25 : 35;
+        const charsPerLine = isKruisModus ? 22 : (heeftQr ? 25 : 35);
         const estLines = lijst.reduce((sum, r) => sum + Math.max(1, Math.ceil(String(r).length / charsPerLine)), 0) || 1;
         const topPct = heeftVoorganger ? 29.0 : 16.5;
         const maxHeightPct = heeftVoorganger ? 50.0 : 62.0;
@@ -15546,29 +15546,50 @@ Antwoord UITSLUITEND in valide JSON:
             : (liturgieVolgorde || []).filter(it => it.type === 'Schriftlezing').map(it => (it.titel || '').replace(' (HSV)', ''));
 
         const toonQr = (typeof meeleesAan === 'function') ? meeleesAan() : true;
-        const leftMaxW = toonQr ? '32%' : '48%';
-        const midLeft = toonQr ? '38%' : '54%';
-        const midWidth = toonQr ? '35.5%' : '42%';
-        const bijbelW = toonQr ? '68%' : '88%';
-        const liedOpmaak = berekenWelkomLiedOpmaak(liederenRegels, true, toonQr);
+        const isKruisAchtergrond = isLivestream();
+        const qrLinksOnder = toonQr && isKruisAchtergrond;
+        const qrRechts = toonQr && !isKruisAchtergrond;
+        const leftMaxW = isKruisAchtergrond ? '34%' : (qrRechts ? '32%' : '48%');
+        const midLeft = isKruisAchtergrond ? '40%' : (qrRechts ? '38%' : '54%');
+        const midWidth = isKruisAchtergrond ? '29.5%' : (qrRechts ? '35.5%' : '42%');
+        const bijbelW = isKruisAchtergrond ? '65%' : (qrRechts ? '68%' : '88%');
+        const liedOpmaak = berekenWelkomLiedOpmaak(liederenRegels, true, toonQr, isKruisAchtergrond);
 
         let html = '';
-        const titleFS = Math.max(12, Math.round(48 * scale));
-        html += `<div class="absolute text-white font-bold leading-tight select-none pointer-events-none" style="left:5%;top:12.0%;max-width:${leftMaxW};font-size:${titleFS}px;font-family:${font};">${escapeHtml(titelTekst)}</div>`;
+        const titleFS = Math.max(12, Math.round((qrLinksOnder ? 45 : 48) * scale));
+        const titleTop = qrLinksOnder ? '9.0%' : '12.0%';
+        html += `<div class="absolute text-white font-bold leading-tight select-none pointer-events-none" style="left:5%;top:${titleTop};max-width:${leftMaxW};font-size:${titleFS}px;font-family:${font};">${escapeHtml(titelTekst)}</div>`;
 
         if (gemeenteTekst) {
             const gemFS = Math.max(9, Math.round(19 * scale));
-            html += `<div class="absolute text-white font-semibold select-none pointer-events-none flex items-center gap-1.5" style="left:5%;top:28.0%;max-width:${leftMaxW};font-size:${gemFS}px;font-family:${font};"><span class="truncate">${escapeHtml(gemeenteTekst)}</span></div>`;
+            const gemTop = qrLinksOnder ? '24.0%' : '28.0%';
+            html += `<div class="absolute text-white font-semibold select-none pointer-events-none flex items-center gap-1.5" style="left:5%;top:${gemTop};max-width:${leftMaxW};font-size:${gemFS}px;font-family:${font};"><span class="truncate">${escapeHtml(gemeenteTekst)}</span></div>`;
         }
 
         const datumFS = Math.max(8, Math.round(17 * scale));
+        const datumTop = qrLinksOnder ? '33.0%' : '37.5%';
         if (datum) {
-            html += `<div class="absolute text-[#CCCCCC] font-normal select-none pointer-events-none" style="left:5%;top:37.5%;max-width:${leftMaxW};font-size:${datumFS}px;font-family:${font};">${escapeHtml(datum)}</div>`;
+            html += `<div class="absolute text-[#CCCCCC] font-normal select-none pointer-events-none" style="left:5%;top:${datumTop};max-width:${leftMaxW};font-size:${datumFS}px;font-family:${font};">${escapeHtml(datum)}</div>`;
         } else {
-            html += `<div class="absolute text-white/35 italic font-normal select-none pointer-events-none" style="left:5%;top:37.5%;max-width:${leftMaxW};font-size:${datumFS}px;font-family:${font};">Kies een datum...</div>`;
+            html += `<div class="absolute text-white/35 italic font-normal select-none pointer-events-none" style="left:5%;top:${datumTop};max-width:${leftMaxW};font-size:${datumFS}px;font-family:${font};">Kies een datum...</div>`;
         }
 
-        const voorgangerFS = Math.max(8, Math.round((toonQr ? 21 : 20) * scale));
+        if (qrLinksOnder && typeof maakQRDataURL === 'function') {
+            const qrSrc = maakQRDataURL(getVoorbeeldOfActieveMeeleesUrl(), 6, 2);
+            const qrPx = Math.max(32, Math.round(108 * scale));
+            const qrCap1 = Math.max(7, Math.round(14.5 * scale));
+            const qrCap2 = Math.max(6, Math.round(12 * scale));
+            html += `
+            <div class="absolute flex items-center gap-2.5 select-none pointer-events-none" style="left:5%;top:45.5%;width:33%;">
+                <img src="${qrSrc}" style="width:${qrPx}px;height:${qrPx}px;flex-shrink:0;image-rendering:pixelated;" alt="Meelees QR" />
+                <div class="min-w-0">
+                    <div class="text-white font-bold leading-snug" style="font-size:${qrCap1}px;font-family:${font};">Meekijken op telefoon</div>
+                    <div class="text-[#CCCCCC] leading-snug mt-0.5" style="font-size:${qrCap2}px;font-family:${font};">Scan met uw camera</div>
+                </div>
+            </div>`;
+        }
+
+        const voorgangerFS = Math.max(8, Math.round((toonQr ? 20 : 20) * scale));
         const iconSize = Math.max(10, Math.round(26 * scale));
         if (voorganger) {
             html += `
@@ -15602,7 +15623,7 @@ Antwoord UITSLUITEND in valide JSON:
             </div>`;
         }
 
-        if (toonQr && typeof maakQRDataURL === 'function') {
+        if (qrRechts && typeof maakQRDataURL === 'function') {
             const qrSrc = maakQRDataURL(getVoorbeeldOfActieveMeeleesUrl(), 6, 2);
             const qrPx = Math.max(36, Math.round(144 * scale));
             const qrCap1 = Math.max(7, Math.round(14.5 * scale));
@@ -17402,37 +17423,57 @@ function updateWelkomstdiaPreview() {
 
     const toonMeeleesQrEl = document.getElementById('welkomToonMeeleesQrToggle');
     const toonQr = toonMeeleesQrEl ? toonMeeleesQrEl.checked : ((typeof meeleesAan === 'function') ? meeleesAan() : true);
-    const leftMaxW = toonQr ? '32%' : '48%';
-    const midLeft = toonQr ? '38%' : '54%';
-    const midWidth = toonQr ? '35.5%' : '42%';
-    const bijbelW = toonQr ? '68%' : '88%';
-    const liedOpmaak = berekenWelkomLiedOpmaak(liederenRegels, Boolean(voorganger), toonQr);
+    const isKruisAchtergrond = isLivestream();
+    const qrLinksOnder = toonQr && isKruisAchtergrond;
+    const qrRechts = toonQr && !isKruisAchtergrond;
+    const leftMaxW = isKruisAchtergrond ? '34%' : (qrRechts ? '32%' : '48%');
+    const midLeft = isKruisAchtergrond ? '40%' : (qrRechts ? '38%' : '54%');
+    const midWidth = isKruisAchtergrond ? '29.5%' : (qrRechts ? '35.5%' : '42%');
+    const bijbelW = isKruisAchtergrond ? '65%' : (qrRechts ? '68%' : '88%');
+    const liedOpmaak = berekenWelkomLiedOpmaak(liederenRegels, Boolean(voorganger), toonQr, isKruisAchtergrond);
 
     let html = '';
 
     // 1. Titel ("Welkom" of aangepast)
     if (titelTekst) {
-        const titleFS = Math.max(12, Math.round((toonQr ? 48 : 50) * scale));
-        html += `<div class="absolute text-white font-bold leading-tight select-none" style="left:5%;top:12.0%;max-width:${leftMaxW};font-size:${titleFS}px;font-family:${font};">${escapeHtml(titelTekst)}</div>`;
+        const titleFS = Math.max(12, Math.round((qrLinksOnder ? 45 : (qrRechts ? 48 : 50)) * scale));
+        const titleTop = qrLinksOnder ? '9.0%' : '12.0%';
+        html += `<div class="absolute text-white font-bold leading-tight select-none" style="left:5%;top:${titleTop};max-width:${leftMaxW};font-size:${titleFS}px;font-family:${font};">${escapeHtml(titelTekst)}</div>`;
     }
 
     // 1b. Gemeente (op de welkomstdia)
     if (gemeenteTekst) {
         const gemFS = Math.max(9, Math.round((toonQr ? 19 : 20) * scale));
-        const gemTop = titelTekst ? '28.0%' : '14.0%';
+        const gemTop = titelTekst ? (qrLinksOnder ? '24.0%' : '28.0%') : (qrLinksOnder ? '10.0%' : '14.0%');
         html += `<div class="absolute text-white font-semibold select-none flex items-center gap-1.5" style="left:5%;top:${gemTop};max-width:${leftMaxW};font-size:${gemFS}px;font-family:${font};"><span class="truncate">${escapeHtml(gemeenteTekst)}</span></div>`;
     }
 
     // 2. Datum
     if (datum) {
         const datumFS = Math.max(8, Math.round((toonQr ? 17 : 18) * scale));
-        const datumTop = (titelTekst && gemeenteTekst) ? '37.5%' : ((titelTekst || gemeenteTekst) ? '28.5%' : '14.0%');
+        const datumTop = (titelTekst && gemeenteTekst) ? (qrLinksOnder ? '33.0%' : '37.5%') : ((titelTekst || gemeenteTekst) ? (qrLinksOnder ? '24.5%' : '28.5%') : '14.0%');
         html += `<div class="absolute text-[#CCCCCC] font-normal select-none" style="left:5%;top:${datumTop};max-width:${leftMaxW};font-size:${datumFS}px;font-family:${font};">${escapeHtml(datum)}</div>`;
+    }
+
+    // 2b. Meelees QR linksonder (bij kruis-achtergrond, zodat het kruis rechts 100% vrij blijft)
+    if (qrLinksOnder && typeof maakQRDataURL === 'function') {
+        const qrSrc = maakQRDataURL(getVoorbeeldOfActieveMeeleesUrl(), 6, 2);
+        const qrPx = Math.max(32, Math.round(108 * scale));
+        const qrCap1 = Math.max(7, Math.round(14.5 * scale));
+        const qrCap2 = Math.max(6, Math.round(12 * scale));
+        html += `
+        <div class="absolute flex items-center gap-2.5 select-none" style="left:5%;top:45.5%;width:33%;">
+            <img src="${qrSrc}" style="width:${qrPx}px;height:${qrPx}px;flex-shrink:0;image-rendering:pixelated;" alt="Meelees QR" />
+            <div class="min-w-0">
+                <div class="text-white font-bold leading-snug" style="font-size:${qrCap1}px;font-family:${font};">Meekijken op telefoon</div>
+                <div class="text-[#CCCCCC] leading-snug mt-0.5" style="font-size:${qrCap2}px;font-family:${font};">Scan met uw camera</div>
+            </div>
+        </div>`;
     }
 
     // 3. Voorganger
     if (voorganger) {
-        const voorgangerFS = Math.max(8, Math.round((toonQr ? 21 : 22) * scale));
+        const voorgangerFS = Math.max(8, Math.round((isKruisAchtergrond ? 20 : (qrRechts ? 21 : 22)) * scale));
         const iconSize = Math.max(10, Math.round(28.8 * scale));
         html += `
         <div class="absolute flex items-center gap-1.5 select-none" style="left:${midLeft};top:15.5%;width:${midWidth};">
@@ -17463,8 +17504,8 @@ function updateWelkomstdiaPreview() {
         </div>`;
     }
 
-    // 6. Meelees QR rechts
-    if (toonQr && typeof maakQRDataURL === 'function') {
+    // 6. Meelees QR rechts (in Beamer-modus op zwarte achtergrond)
+    if (qrRechts && typeof maakQRDataURL === 'function') {
         const qrSrc = maakQRDataURL(getVoorbeeldOfActieveMeeleesUrl(), 6, 2);
         const qrPx = Math.max(36, Math.round(144 * scale));
         const qrCap1 = Math.max(7, Math.round(14.5 * scale));
@@ -17671,7 +17712,10 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
             console.error("Meelees-QR maken mislukt:", e);
         }
     }
-    const heeftRechterQr = Boolean(meeleesQrData);
+    const heeftQr = Boolean(meeleesQrData);
+    const isKruisAchtergrond = isLivestream();
+    const heeftLinksQr = heeftQr && isKruisAchtergrond;
+    const heeftRechterQr = heeftQr && !isKruisAchtergrond;
 
     const titelTekst = isCustom ? (customOpties.titel || "") : "Welkom";
     const toonGemeente = isCustom ? (customOpties.toonGemeente !== false) : true;
@@ -17681,27 +17725,34 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
             : (window.getActieveGemeente ? window.getActieveGemeente() : "Bethelkerk Maassluis")) 
         : "";
 
-    const leftColW = heeftRechterQr ? 3.2 : 5.0;
-    const midIconX = heeftRechterQr ? 3.8 : 5.4;
-    const midTextX = heeftRechterQr ? 4.3 : 6.0;
-    const midTextW = heeftRechterQr ? 3.05 : 3.5;
-    const bijbelTextW = heeftRechterQr ? 6.2 : 8.5;
+    const leftColW = isKruisAchtergrond ? 3.35 : (heeftRechterQr ? 3.2 : 5.0);
+    const midIconX = isKruisAchtergrond ? 4.0 : (heeftRechterQr ? 3.8 : 5.4);
+    const midTextX = isKruisAchtergrond ? 4.5 : (heeftRechterQr ? 4.3 : 6.0);
+    const midTextW = isKruisAchtergrond ? 2.45 : (heeftRechterQr ? 3.05 : 3.5);
+    const bijbelTextW = isKruisAchtergrond ? 5.9 : (heeftRechterQr ? 6.2 : 8.5);
 
     if (titelTekst) {
-        welcomeSlide.addText(titelTekst, { x: 0.5, y: 0.7, w: leftColW, h: 0.85, color: "FFFFFF", fontSize: heeftRechterQr ? 48 : 50, fontFace: pptFont, bold: true, align: "left" });
+        welcomeSlide.addText(titelTekst, { x: 0.5, y: heeftLinksQr ? 0.52 : 0.7, w: leftColW, h: 0.8, color: "FFFFFF", fontSize: heeftLinksQr ? 45 : (heeftRechterQr ? 48 : 50), fontFace: pptFont, bold: true, align: "left" });
     }
     if (gemeenteTekst) {
-        const gemY = titelTekst ? 1.55 : 0.8;
-        welcomeSlide.addText(gemeenteTekst, { x: 0.5, y: gemY, w: leftColW, h: 0.45, color: "FFFFFF", fontSize: heeftRechterQr ? 19 : 20, fontFace: pptFont, bold: true, align: "left" });
+        const gemY = titelTekst ? (heeftLinksQr ? 1.35 : 1.55) : 0.7;
+        welcomeSlide.addText(gemeenteTekst, { x: 0.5, y: gemY, w: leftColW, h: 0.45, color: "FFFFFF", fontSize: heeftQr ? 19 : 20, fontFace: pptFont, bold: true, align: "left" });
     }
     if (datum) {
-        const datumY = (titelTekst && gemeenteTekst) ? 2.05 : ((titelTekst || gemeenteTekst) ? 1.6 : 0.8);
-        welcomeSlide.addText(datum, { x: 0.5, y: datumY, w: leftColW, h: 0.4, color: "CCCCCC", fontSize: heeftRechterQr ? 17 : 18, fontFace: pptFont, align: "left" });
+        const datumY = (titelTekst && gemeenteTekst) ? (heeftLinksQr ? 1.85 : 2.05) : ((titelTekst || gemeenteTekst) ? (heeftLinksQr ? 1.4 : 1.6) : 0.8);
+        welcomeSlide.addText(datum, { x: 0.5, y: datumY, w: leftColW, h: 0.4, color: "CCCCCC", fontSize: heeftQr ? 17 : 18, fontFace: pptFont, align: "left" });
+    }
+
+    if (heeftLinksQr) {
+        welcomeSlide.addImage({ data: meeleesQrData, x: 0.5, y: 2.55, w: 1.52, h: 1.52, rounding: false });
+        welcomeSlide.addText("Meekijken op\ntelefoon", { x: 2.15, y: 2.8, w: 1.75, h: 0.65, color: "FFFFFF", fontSize: 14.5, bold: true, fontFace: pptFont, align: "left", valign: "middle" });
+        welcomeSlide.addText("Scan met uw camera", { x: 2.15, y: 3.42, w: 1.75, h: 0.35, color: "CCCCCC", fontSize: 11.5, fontFace: pptFont, align: "left", valign: "top" });
+        if (gegenereerdeMeeleesUrl) toonDeelModal(gegenereerdeMeeleesUrl);
     }
 
     if (voorganger) {
         welcomeSlide.addImage({ data: "data:image/svg+xml;base64," + base64Voorganger, x: midIconX, y: 0.88, w: 0.4, h: 0.4 });
-        welcomeSlide.addText(voorganger, { x: midTextX, y: 0.83, w: midTextW, h: 0.55, color: "FFFFFF", fontSize: heeftRechterQr ? 21 : 22, fontFace: pptFont, align: "left" });
+        welcomeSlide.addText(voorganger, { x: midTextX, y: 0.83, w: midTextW, h: 0.55, color: "FFFFFF", fontSize: isKruisAchtergrond ? 20 : (heeftRechterQr ? 21 : 22), fontFace: pptFont, align: "left" });
     }
 
     let zangLijst = [];
@@ -17714,7 +17765,7 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
     }
 
     if (zangLijst.length > 0) {
-        const liedOpmaak = berekenWelkomLiedOpmaak(zangLijst, Boolean(voorganger), heeftRechterQr);
+        const liedOpmaak = berekenWelkomLiedOpmaak(zangLijst, Boolean(voorganger), heeftQr, isKruisAchtergrond);
         welcomeSlide.addImage({ data: "data:image/svg+xml;base64," + base64Muziek, x: midIconX, y: liedOpmaak.pptY + 0.04, w: 0.4, h: 0.4 });
         welcomeSlide.addText(zangLijst.join('\n'), { x: midTextX, y: liedOpmaak.pptY, w: midTextW, h: liedOpmaak.pptH, color: "FFFFFF", fontSize: liedOpmaak.fontSize, fontFace: pptFont, align: "left", valign: "top", lineSpacing: liedOpmaak.pptLineSpacing });
     }
