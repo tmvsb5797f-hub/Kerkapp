@@ -317,5 +317,14 @@ test('Eigen Dia Studio ondersteunt eigen tekst, foto-upload, live preview en leg
     assert.ok(obsJs.includes("item.type === 'Vrij'"), 'Live Beamer ondersteunt type Vrij nog niet');
 });
 
+test('Tekstvak blijft voor zowel Beamer als Online/Livestream altijd vrij van het kruis', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const obsJs = fs.readFileSync(path.join(ROOT, 'js', 'obs-regie.js'), 'utf8');
+    assert.ok(html.includes('TEKST_KRUIS_MAX_RECHTS = 6.9'), 'Kruis-veilige rechtergrens (6.9") ontbreekt');
+    assert.ok(html.includes('window.getVeiligTekstVak'), 'window.getVeiligTekstVak helper ontbreekt');
+    assert.ok(obsJs.includes('Kruis-veilige coördinaten voor Beamer'), 'Beamer kruis-veilige begrenzing ontbreekt in obs-regie.js');
+    assert.ok(obsJs.includes('Kruis-veilige coördinaten voor Online/Stream'), 'Stream kruis-veilige begrenzing ontbreekt in obs-regie.js');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

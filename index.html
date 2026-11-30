@@ -2284,7 +2284,6 @@
 
                 <div class="relative">
                     <div id="slideCanvas" class="aspect-video bg-black rounded-xl relative overflow-hidden shadow-inner border border-gray-800">
-                        <div class="absolute top-2 left-3 text-[8px] text-gray-500 uppercase tracking-widest font-bold z-20 pointer-events-none">Slide Preview</div>
                         <div id="liveConceptBadge" class="absolute top-2 left-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-[#007AFF]/90 text-white shadow-sm hidden"></div>
                         <div id="fitIndicator" class="absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none hidden"></div>
                         <div id="previewVak" class="w-full h-full relative"></div>
@@ -14732,7 +14731,8 @@ Antwoord UITSLUITEND in valide JSON:
     // --- LIVE SLIDE PREVIEW ENGINE ---
     // =====================================================================
     const SLIDE_W = 10, SLIDE_H = 5.625;
-    const TEKST_DEF_X = 0.4, TEKST_DEF_Y = 0.9, TEKST_DEF_W = 6.6, TEKST_DEF_H = 4.4;
+    const TEKST_DEF_X = 0.4, TEKST_DEF_Y = 0.9, TEKST_DEF_W = 6.5, TEKST_DEF_H = 4.4;
+    const TEKST_KRUIS_MAX_RECHTS = 6.9; // Kruis op achtergrond begint op ~7.25" (72.5%); houd tekst altijd links daarvan
     const TEKST_MIN_W = 2.0, TEKST_MIN_H = 1.2;
     const TITEL_X = 0.4, TITEL_Y = 0.3;
     const PREVIEW_MIN_FONT = 30;
@@ -14745,14 +14745,25 @@ Antwoord UITSLUITEND in valide JSON:
         return localStorage.getItem('presentatieModus') === 'livestream';
     };
 
-    // Modus-bewuste standaard tekstvak-afmetingen:
-    // - Livestream (OBS): X = 0.4", W = 6.6" (houdt rechts ruimte vrij voor camera/voorganger PiP)
-    // - Beamer (Zaal 16:9): X = 0.6", W = 8.8" (symmetrische 16:9 breedbeeldmarges, 100% gecentreerd)
+    // Kruis-veilige standaard tekstvak-afmetingen voor ZOWEL Beamer als Online (Livestream):
+    // X = 0.4", W = 6.5" (eindigt op 6.9" = 69%, ruim vrij van het kruis op ~72.5%–87.5%)
     window.getDefTekstX = function() {
-        return window.isLivestream() ? 0.4 : 0.6;
+        return TEKST_DEF_X;
     };
     window.getDefTekstW = function() {
-        return window.isLivestream() ? 6.6 : 8.8;
+        return TEKST_DEF_W;
+    };
+    window.getVeiligTekstVak = function(item, isRechtsVrijFoto = false) {
+        const defX = window.getDefTekstX();
+        const defW = isRechtsVrijFoto ? 4.9 : window.getDefTekstW();
+        const rawX = (item && typeof item.tekstX === 'number') ? item.tekstX : defX;
+        const rawW = (item && typeof item.tekstW === 'number') ? item.tekstW : defW;
+        const maxRechts = isRechtsVrijFoto ? 5.3 : TEKST_KRUIS_MAX_RECHTS;
+        const tx = Math.max(0.2, Math.min(rawX, maxRechts - TEKST_MIN_W));
+        const tw = Math.max(TEKST_MIN_W, Math.min(rawW, maxRechts - tx));
+        const ty = (item && typeof item.tekstY === 'number') ? item.tekstY : TEKST_DEF_Y;
+        const th = (item && typeof item.tekstH === 'number') ? item.tekstH : TEKST_DEF_H;
+        return { tx, ty, tw, th };
     };
 
     window.zetPresentatieModus = function(isStream) {
@@ -15148,9 +15159,12 @@ Antwoord UITSLUITEND in valide JSON:
         }
 
         const font = getFont();
-        const defW = (typeof window.getDefTekstW === 'function') ? window.getDefTekstW() : TEKST_DEF_W;
-        const tw = item.tekstW ?? defW;
-        const th = item.tekstH ?? TEKST_DEF_H;
+        const isRechtsVrijFoto = item.type === 'Vrij' && Boolean(item.foto) && item.fotoPositie === 'rechts';
+        const vak = (typeof window.getVeiligTekstVak === 'function')
+            ? window.getVeiligTekstVak(item, isRechtsVrijFoto)
+            : { tw: item.tekstW ?? TEKST_DEF_W, th: item.tekstH ?? TEKST_DEF_H };
+        const tw = vak.tw;
+        const th = vak.th;
         const isBoldItem = (item.bold !== undefined) ? Boolean(item.bold) : Boolean(window.isBold && window.isBold());
 
         const schoneItemTekst = (typeof window.decodeerHtmlEntiteiten === 'function')
@@ -16066,12 +16080,7 @@ Antwoord UITSLUITEND in valide JSON:
         const heeftVrijFoto = item.type === 'Vrij' && Boolean(item.foto);
         const isRechtsVrijFoto = heeftVrijFoto && item.fotoPositie === 'rechts';
 
-        const defX = window.getDefTekstX ? window.getDefTekstX() : TEKST_DEF_X;
-        const defW = isRechtsVrijFoto ? 4.9 : (window.getDefTekstW ? window.getDefTekstW() : TEKST_DEF_W);
-        const tx = item.tekstX ?? defX;
-        const ty = item.tekstY ?? TEKST_DEF_Y;
-        const tw = item.tekstW ?? defW;
-        const th = item.tekstH ?? TEKST_DEF_H;
+        const { tx, ty, tw, th } = window.getVeiligTekstVak(item, isRechtsVrijFoto);
         const tLeftPct = (tx / SLIDE_W * 100).toFixed(2);
         const tTopPct = (ty / SLIDE_H * 100).toFixed(2);
         const tWidthPct = (tw / SLIDE_W * 100).toFixed(2);
@@ -17777,12 +17786,7 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
             return;
         }
 
-        const defX = window.getDefTekstX ? window.getDefTekstX() : TEKST_DEF_X;
-        const defW = isRechtsVrijFoto ? 4.9 : (window.getDefTekstW ? window.getDefTekstW() : TEKST_DEF_W);
-        const tx = item.tekstX ?? defX;
-        const ty = item.tekstY ?? TEKST_DEF_Y;
-        const tw = item.tekstW ?? defW;
-        const th = item.tekstH ?? TEKST_DEF_H;
+        const { tx, ty, tw, th } = window.getVeiligTekstVak(item, isRechtsVrijFoto);
         let subSlides = berekenSubSlidesVoorItem(item);
         if (heeftVrijFoto && (!subSlides || subSlides.length === 0)) {
             subSlides = [{ regels: [], fontSize: fSize, diaTitel: item.titel || '' }];

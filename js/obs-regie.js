@@ -2490,10 +2490,15 @@ Van harte Gods zegen toegewenst!`;
         const heeftFoto = Boolean(slide.foto);
         const isRechtsFoto = heeftFoto && slide.fotoPositie === 'rechts';
 
-        // Exacte coördinaten uit slide preview (16:9 Zaalbeamer gebruikt 0.6" links en 8.8" breedte)
-        const tLeft = (slide.tekstX ?? 0.6) / 10 * 100;
+        // Kruis-veilige coördinaten voor Beamer (X = 0.4", max rechterrand 6.9" zodat tekst altijd vrij blijft van het kruis)
+        const maxRechts = isRechtsFoto ? 5.3 : 6.9;
+        const rawX = (typeof slide.tekstX === 'number') ? slide.tekstX : 0.4;
+        const rawW = (typeof slide.tekstW === 'number') ? slide.tekstW : (isRechtsFoto ? 4.9 : 6.5);
+        const safeX = Math.max(0.2, Math.min(rawX, maxRechts - 2.0));
+        const safeW = Math.max(2.0, Math.min(rawW, maxRechts - safeX));
+        const tLeft = safeX / 10 * 100;
         const tTop = (slide.tekstY ?? 0.9) / 5.625 * 100;
-        const tWidth = (slide.tekstW ?? (isRechtsFoto ? 4.9 : 8.8)) / 10 * 100;
+        const tWidth = safeW / 10 * 100;
         const tHeight = (slide.tekstH ?? 4.4) / 5.625 * 100;
         const titleLeft = tLeft;
         const titleTop = (0.3 / 5.625) * 100;
@@ -2608,10 +2613,14 @@ Van harte Gods zegen toegewenst!`;
         if (slide.type === 'Foto') return `<div class="${isMini ? '' : 'kerkapp-stream-anim'}" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;"><img src="${slide.fotoUrl}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>`;
         if (slide.type === 'QR') return renderQrSlideHtml(slide, isMini, true);
 
-        // Exacte coördinaten en uitlijning voor Stream (links 0.4", breedte 6.6" zodat rechts ruimte is voor PiP)
-        const tLeft = (slide.tekstX ?? 0.4) / 10 * 100;
+        // Kruis-veilige coördinaten voor Online/Stream (X = 0.4", max rechterrand 6.9" vrij van het kruis)
+        const rawStreamX = (typeof slide.tekstX === 'number') ? slide.tekstX : 0.4;
+        const rawStreamW = (typeof slide.tekstW === 'number') ? slide.tekstW : 6.5;
+        const safeStreamX = Math.max(0.2, Math.min(rawStreamX, 6.9 - 2.0));
+        const safeStreamW = Math.max(2.0, Math.min(rawStreamW, 6.9 - safeStreamX));
+        const tLeft = safeStreamX / 10 * 100;
         const tTop = (slide.tekstY ?? 0.9) / 5.625 * 100;
-        const tWidth = (slide.tekstW ?? 6.6) / 10 * 100;
+        const tWidth = safeStreamW / 10 * 100;
         const tHeight = (slide.tekstH ?? 4.4) / 5.625 * 100;
         const titleLeft = tLeft;
         const titleTop = (0.3 / 5.625) * 100;
