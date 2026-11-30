@@ -139,6 +139,31 @@
                     titel: item.titel || 'Pauze / Stilte',
                     regels: []
                 });
+            } else if (item.type === 'Vrij') {
+                const subSlides = (typeof berekenSubSlidesVoorItem === 'function')
+                    ? berekenSubSlidesVoorItem(item)
+                    : [{ regels: (item.tekst || '').split('\n').filter(r => r.trim()), fontSize: 36 }];
+                const lijst = (subSlides && subSlides.length) ? subSlides : [{ regels: [], fontSize: 36 }];
+                lijst.forEach((sub, subIdx) => {
+                    slides.push({
+                        id: `item-${itemIdx}-vrij-${subIdx}`,
+                        itemIndex: itemIdx,
+                        type: 'Vrij',
+                        titel: sub.diaTitel || item.titel || 'Eigen Dia',
+                        basisTitel: basisTitel,
+                        subtitel: sub.diaTitel || item.titel || 'Eigen Dia',
+                        regels: sub.regels || [],
+                        fontSize: sub.fontSize || 36,
+                        align: (window.getDiaAlign ? window.getDiaAlign(item, subIdx) : (item.align || 'center')),
+                        tekstX: item.tekstX,
+                        tekstY: item.tekstY,
+                        tekstW: item.tekstW,
+                        tekstH: item.tekstH,
+                        bold: item.bold,
+                        foto: item.foto || '',
+                        fotoPositie: item.fotoPositie || 'achtergrond'
+                    });
+                });
             }
         });
 
@@ -293,6 +318,9 @@
                 const veiligeSlides = (state.slides || []).map(s => {
                     if (s.type === 'Foto' && s.fotoUrl && s.fotoUrl.length > 500) {
                         return { ...s, fotoUrl: '' };
+                    }
+                    if (s.foto && s.foto.length > 500) {
+                        return { ...s, foto: '' };
                     }
                     return s;
                 });
@@ -2459,10 +2487,13 @@ Van harte Gods zegen toegewenst!`;
         if (slide.type === 'Foto') return `<div style="position:absolute;inset:0;background:#000000;display:flex;align-items:center;justify-content:center;"><img src="${slide.fotoUrl}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>`;
         if (slide.type === 'QR') return renderQrSlideHtml(slide, isMini, false);
 
+        const heeftFoto = Boolean(slide.foto);
+        const isRechtsFoto = heeftFoto && slide.fotoPositie === 'rechts';
+
         // Exacte coördinaten uit slide preview (16:9 Zaalbeamer gebruikt 0.6" links en 8.8" breedte)
         const tLeft = (slide.tekstX ?? 0.6) / 10 * 100;
         const tTop = (slide.tekstY ?? 0.9) / 5.625 * 100;
-        const tWidth = (slide.tekstW ?? 8.8) / 10 * 100;
+        const tWidth = (slide.tekstW ?? (isRechtsFoto ? 4.9 : 8.8)) / 10 * 100;
         const tHeight = (slide.tekstH ?? 4.4) / 5.625 * 100;
         const titleLeft = tLeft;
         const titleTop = (0.3 / 5.625) * 100;
@@ -2479,8 +2510,20 @@ Van harte Gods zegen toegewenst!`;
             ? `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;font-size:11px;font-weight:${isBold ? '700' : '400'};line-height:1.26;text-align:${align};color:#ffffff;white-space:pre-line;`
             : `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;font-size:clamp(28px, ${(slide.fontSize || 38) * 0.115}vw, 76px);font-weight:${isBold ? '700' : '400'};line-height:1.28;text-align:${align};color:#ffffff;white-space:pre-line;`;
 
+        const bgStyle = (heeftFoto && !isRechtsFoto)
+            ? `background:#000000 url('${slide.foto}') center/cover no-repeat;`
+            : `background:#000000;`;
+        const bgOverlay = (heeftFoto && !isRechtsFoto)
+            ? `<div style="position:absolute;inset:0;background:rgba(0,0,0,0.48);pointer-events:none;"></div>`
+            : '';
+        const rechtsImgHtml = isRechtsFoto
+            ? `<div style="position:absolute;left:56%;top:14%;width:39%;height:74%;display:flex;align-items:center;justify-content:center;pointer-events:none;"><img src="${slide.foto}" style="max-width:100%;max-height:100%;object-fit:contain;" alt="" /></div>`
+            : '';
+
         return `
-            <div class="${isMini ? '' : 'kerkapp-beamer-anim'}" style="position:absolute;inset:0;background:#000000;overflow:hidden;user-select:none;font-family:'Inter',-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;">
+            <div class="${isMini ? '' : 'kerkapp-beamer-anim'}" style="position:absolute;inset:0;${bgStyle}overflow:hidden;user-select:none;font-family:'Inter',-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;">
+                ${bgOverlay}
+                ${rechtsImgHtml}
                 <div style="${titleStyle}">
                     ${escapeHtml(titelTekst)}
                 </div>

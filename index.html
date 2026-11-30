@@ -2228,9 +2228,9 @@
                     <span class="truncate">Foto Dia</span>
                 </button>
                 <input id="imageFile" type="file" class="hidden" accept="image/*" onchange="uploadFoto(event)"/>
-                <button id="legeDiaKnop" onclick="voegLegeDiaToe()" class="w-full bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-300 py-2 sm:py-2.5 px-0.5 sm:px-2 rounded-xl text-[10px] sm:text-[11px] md:text-xs font-semibold flex flex-col md:flex-row items-center justify-center gap-0.5 sm:gap-1 md:gap-1.5 hover:bg-gray-200 dark:hover:bg-white/15 transition-all shadow-xs border border-gray-200 dark:border-white/10 active:scale-95 cursor-pointer" title="Lege zwarte dia toevoegen">
-                    <svg class="w-3.5 h-3.5 md:w-4 md:h-4 text-gray-500 dark:text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"></path></svg>
-                    <span class="truncate">Lege Dia</span>
+                <button id="legeDiaKnop" onclick="openEigenDiaModal()" class="w-full bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-200 py-2 sm:py-2.5 px-0.5 sm:px-2 rounded-xl text-[10px] sm:text-[11px] md:text-xs font-semibold flex flex-col md:flex-row items-center justify-center gap-0.5 sm:gap-1 md:gap-1.5 hover:bg-gray-200 dark:hover:bg-white/15 transition-all shadow-xs border border-gray-200 dark:border-white/10 active:scale-95 cursor-pointer" title="Eigen dia maken met tekst, foto of lege zwarte dia">
+                    <svg class="w-3.5 h-3.5 md:w-4 md:h-4 text-gray-600 dark:text-gray-300 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"></path></svg>
+                    <span class="truncate">Eigen Dia</span>
                 </button>
                 <div class="w-full flex items-stretch rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 shadow-xs overflow-hidden group">
                     <button id="tikkieDiaKnop" type="button" onclick="window.klikTikkieKnop()" class="flex-1 py-2 sm:py-2.5 px-0.5 sm:px-2 text-[10px] sm:text-[11px] md:text-xs font-semibold text-emerald-900 dark:text-emerald-200 flex flex-col md:flex-row items-center justify-center gap-0.5 sm:gap-1 md:gap-1.5 hover:bg-emerald-100/60 dark:hover:bg-emerald-900/40 transition-colors active:scale-95 cursor-pointer min-w-0" title="Voeg actieve week-Tikkie toe aan de liturgie">
@@ -9681,6 +9681,10 @@ Bijbelliederen`;
     };
 
     window.openBewerkScherm = function(index) {
+        if (liturgieVolgorde[index] && liturgieVolgorde[index].type === 'Vrij') {
+            window.openEigenDiaModal(index);
+            return;
+        }
         isAanHetBewerken = true;
         huidigeBewerkIndex = index;
         tijdelijkeTitel = liturgieVolgorde[index].titel;
@@ -14452,7 +14456,277 @@ Antwoord UITSLUITEND in valide JSON:
     window.voegLegeDiaToe = function() {
         liturgieVolgorde.push({ type: "Leeg", titel: "Zwarte Dia (Pauze)", tekst: " " });
         window.tekenVolgorde();
-    }
+    };
+
+    // =====================================================================
+    // --- EIGEN DIA STUDIO (TEKST, FOTO OF LEGE ZWARTE DIA) ---
+    // =====================================================================
+    let _eigenDiaBewerkIndex = -1;
+    let _eigenDiaFotoData = '';
+    let _eigenDiaFotoNaam = '';
+    let _eigenDiaFotoPositie = 'achtergrond'; // 'achtergrond' | 'rechts'
+    let _eigenDiaAlign = 'center';
+    let _eigenDiaBold = false;
+
+    window.openEigenDiaModal = function(editIndex = -1) {
+        const modal = document.getElementById('eigenDiaModal');
+        if (!modal) return;
+
+        _eigenDiaBewerkIndex = (typeof editIndex === 'number' && editIndex >= 0 && liturgieVolgorde[editIndex]) ? editIndex : -1;
+        const bestaand = _eigenDiaBewerkIndex >= 0 ? liturgieVolgorde[_eigenDiaBewerkIndex] : null;
+
+        const titelInp = document.getElementById('eigenDiaTitelInput');
+        const tekstInp = document.getElementById('eigenDiaTekstInput');
+        const headingEl = document.getElementById('eigenDiaModalTitel');
+        const opslaanBtn = document.getElementById('eigenDiaOpslaanKnop');
+        const legeBtn = document.getElementById('eigenDiaLegeKnop');
+
+        if (bestaand) {
+            if (titelInp) titelInp.value = bestaand.titel || '';
+            if (tekstInp) tekstInp.value = bestaand.type === 'Foto' ? '' : (bestaand.tekst || '');
+            _eigenDiaFotoData = bestaand.type === 'Foto' ? (bestaand.tekst || '') : (bestaand.foto || '');
+            _eigenDiaFotoNaam = bestaand.fotoNaam || (_eigenDiaFotoData ? 'Geüploade afbeelding' : '');
+            _eigenDiaFotoPositie = bestaand.fotoPositie || 'achtergrond';
+            _eigenDiaAlign = bestaand.align || 'center';
+            _eigenDiaBold = Boolean(bestaand.bold);
+            if (headingEl) headingEl.textContent = 'Eigen Dia Bewerken';
+            if (opslaanBtn) opslaanBtn.textContent = 'Wijzigingen opslaan';
+            if (legeBtn) legeBtn.classList.add('hidden');
+        } else {
+            if (titelInp) titelInp.value = '';
+            if (tekstInp) tekstInp.value = '';
+            _eigenDiaFotoData = '';
+            _eigenDiaFotoNaam = '';
+            _eigenDiaFotoPositie = 'achtergrond';
+            _eigenDiaAlign = (typeof window.getAlign === 'function') ? window.getAlign() : 'center';
+            _eigenDiaBold = (typeof window.isBold === 'function') ? window.isBold() : false;
+            if (headingEl) headingEl.textContent = 'Eigen Dia Toevoegen';
+            if (opslaanBtn) opslaanBtn.textContent = 'Dia toevoegen';
+            if (legeBtn) legeBtn.classList.remove('hidden');
+        }
+
+        window.updateEigenDiaControlsUI();
+        modal.classList.remove('hidden');
+        window.updateEigenDiaPreview();
+        setTimeout(() => {
+            window.updateEigenDiaPreview();
+            if (titelInp) titelInp.focus();
+        }, 40);
+    };
+
+    window.sluitEigenDiaModal = function() {
+        const modal = document.getElementById('eigenDiaModal');
+        if (modal) modal.classList.add('hidden');
+        _eigenDiaBewerkIndex = -1;
+    };
+
+    window.zetEigenDiaAlign = function(align) {
+        _eigenDiaAlign = align;
+        window.updateEigenDiaControlsUI();
+        window.updateEigenDiaPreview();
+    };
+
+    window.toggleEigenDiaBold = function() {
+        _eigenDiaBold = !_eigenDiaBold;
+        window.updateEigenDiaControlsUI();
+        window.updateEigenDiaPreview();
+    };
+
+    window.zetEigenDiaFotoPositie = function(pos) {
+        _eigenDiaFotoPositie = pos === 'rechts' ? 'rechts' : 'achtergrond';
+        window.updateEigenDiaControlsUI();
+        window.updateEigenDiaPreview();
+    };
+
+    window.verwerkEigenDiaFoto = function(eventOrFile) {
+        const file = eventOrFile && eventOrFile.target ? eventOrFile.target.files?.[0] : eventOrFile;
+        if (!file || !file.type || !file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            _eigenDiaFotoData = e.target.result || '';
+            _eigenDiaFotoNaam = file.name || 'Afbeelding';
+            window.updateEigenDiaControlsUI();
+            window.updateEigenDiaPreview();
+        };
+        reader.readAsDataURL(file);
+        if (eventOrFile && eventOrFile.target) eventOrFile.target.value = '';
+    };
+
+    window.verwijderEigenDiaFoto = function() {
+        _eigenDiaFotoData = '';
+        _eigenDiaFotoNaam = '';
+        const inp = document.getElementById('eigenDiaFotoInput');
+        if (inp) inp.value = '';
+        window.updateEigenDiaControlsUI();
+        window.updateEigenDiaPreview();
+    };
+
+    window.updateEigenDiaControlsUI = function() {
+        ['left', 'center', 'right'].forEach(al => {
+            const btn = document.getElementById('eigenDiaAlign-' + al);
+            if (!btn) return;
+            const actief = _eigenDiaAlign === al;
+            btn.className = actief
+                ? 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-[#007AFF] text-white shadow-2xs transition-all cursor-pointer'
+                : 'flex-1 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#2C2C2E] text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-white/10 hover:bg-gray-50 transition-all cursor-pointer';
+        });
+        const boldBtn = document.getElementById('eigenDiaBoldBtn');
+        if (boldBtn) {
+            boldBtn.className = _eigenDiaBold
+                ? 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#007AFF] text-white shadow-2xs transition-all cursor-pointer'
+                : 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-[#2C2C2E] text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-white/10 hover:bg-gray-50 transition-all cursor-pointer';
+        }
+
+        const fotoPreviewWrap = document.getElementById('eigenDiaFotoInfo');
+        const fotoThumb = document.getElementById('eigenDiaFotoThumb');
+        const fotoNaamEl = document.getElementById('eigenDiaFotoNaam');
+        const fotoPosWrap = document.getElementById('eigenDiaFotoPositieWrap');
+        const tekstVal = (document.getElementById('eigenDiaTekstInput')?.value || '').trim();
+        const titelVal = (document.getElementById('eigenDiaTitelInput')?.value || '').trim();
+
+        if (fotoPreviewWrap) fotoPreviewWrap.classList.toggle('hidden', !_eigenDiaFotoData);
+        if (fotoThumb && _eigenDiaFotoData) fotoThumb.src = _eigenDiaFotoData;
+        if (fotoNaamEl) fotoNaamEl.textContent = _eigenDiaFotoNaam || 'Afbeelding';
+        if (fotoPosWrap) fotoPosWrap.classList.toggle('hidden', !(_eigenDiaFotoData && (tekstVal || titelVal)));
+
+        ['achtergrond', 'rechts'].forEach(pos => {
+            const btn = document.getElementById('eigenDiaFotoPos-' + pos);
+            if (!btn) return;
+            const actief = _eigenDiaFotoPositie === pos;
+            btn.className = actief
+                ? 'flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[#007AFF] text-white transition-all cursor-pointer'
+                : 'flex-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-white dark:bg-[#2C2C2E] text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-white/10 transition-all cursor-pointer';
+        });
+    };
+
+    window.updateEigenDiaPreview = function() {
+        const container = document.getElementById('eigenDiaPreviewContainer');
+        const content = document.getElementById('eigenDiaPreviewContent');
+        if (!container || !content) return;
+
+        const titel = (document.getElementById('eigenDiaTitelInput')?.value || '').trim();
+        const tekst = (document.getElementById('eigenDiaTekstInput')?.value || '').trim();
+        const heeftTekst = Boolean(tekst);
+        const heeftFoto = Boolean(_eigenDiaFotoData);
+        const font = typeof getFont === 'function' ? getFont() : 'Segoe UI, Arial, sans-serif';
+        const w = container.clientWidth || 440;
+        const scale = w / 720;
+
+        window.updateEigenDiaControlsUI();
+
+        if (!heeftTekst && !heeftFoto && !titel) {
+            container.style.backgroundImage = 'none';
+            container.style.backgroundColor = '#000000';
+            content.innerHTML = `
+                <div class="w-full h-full flex flex-col items-center justify-center text-gray-400 select-none text-center px-4">
+                    <span class="text-xl mb-1">⬛</span>
+                    <span class="text-xs font-semibold">Lege Zwarte Dia</span>
+                    <span class="text-[11px] text-gray-500 mt-0.5">Typ tekst of upload een foto om de dia te vullen</span>
+                </div>`;
+            return;
+        }
+
+        if (heeftFoto && !heeftTekst && !titel) {
+            container.style.backgroundImage = 'none';
+            container.style.backgroundColor = '#000000';
+            content.innerHTML = `<div class="w-full h-full flex items-center justify-center"><img src="${_eigenDiaFotoData}" class="max-w-full max-h-full object-contain" alt="Voorbeeld foto" /></div>`;
+            return;
+        }
+
+        const isRechtsFoto = heeftFoto && _eigenDiaFotoPositie === 'rechts';
+        if (heeftFoto && !isRechtsFoto) {
+            container.style.backgroundImage = `url('${_eigenDiaFotoData}')`;
+            container.style.backgroundSize = 'cover';
+            container.style.backgroundPosition = 'center';
+            container.style.backgroundColor = '#000000';
+        } else if (isLivestream()) {
+            container.style.backgroundImage = `url('${LIVESTREAM_BG}')`;
+            container.style.backgroundSize = 'cover';
+            container.style.backgroundPosition = 'center';
+            container.style.backgroundColor = 'transparent';
+        } else {
+            container.style.backgroundImage = 'none';
+            container.style.backgroundColor = '#000000';
+        }
+
+        const overlayHtml = (heeftFoto && !isRechtsFoto)
+            ? `<div class="absolute inset-0 bg-black/50 pointer-events-none"></div>`
+            : '';
+        const textWidthPct = isRechtsFoto ? '48%' : '88%';
+        const titleFS = Math.max(9, Math.round(18 * scale));
+        const regels = tekst ? tekst.split(/\n\s*\n/)[0] : '';
+        const baseFS = Math.max(12, Math.round(30 * scale));
+
+        let html = overlayHtml;
+        if (titel) {
+            html += `<div class="absolute text-white/75 font-bold truncate" style="left:6%;top:5.5%;width:${textWidthPct};font-size:${titleFS}px;font-family:${font};">${escapeHtml(titel)}</div>`;
+        }
+        if (regels) {
+            html += `
+            <div class="absolute text-white flex items-center" style="left:6%;top:16%;width:${textWidthPct};height:76%;font-size:${baseFS}px;font-family:${font};font-weight:${_eigenDiaBold ? '700' : '400'};line-height:1.25;text-align:${_eigenDiaAlign};">
+                <div class="w-full whitespace-pre-line">${typeof formatteerMarkdownVoorHtml === 'function' ? formatteerMarkdownVoorHtml(regels) : escapeHtml(regels)}</div>
+            </div>`;
+        }
+        if (isRechtsFoto) {
+            html += `
+            <div class="absolute flex items-center justify-center" style="left:57%;top:14%;width:38%;height:74%;">
+                <img src="${_eigenDiaFotoData}" class="max-w-full max-h-full object-contain rounded" alt="Foto op dia" />
+            </div>`;
+        }
+        content.innerHTML = html;
+    };
+
+    window.voegLegeDiaDirectUitModal = function() {
+        window.sluitEigenDiaModal();
+        window.voegLegeDiaToe();
+        if (window.toonToast) window.toonToast('⬛ Lege zwarte dia toegevoegd', 'info');
+    };
+
+    window.slaEigenDiaOp = function() {
+        const titel = (document.getElementById('eigenDiaTitelInput')?.value || '').trim();
+        const tekst = (document.getElementById('eigenDiaTekstInput')?.value || '').trim();
+        const heeftFoto = Boolean(_eigenDiaFotoData);
+
+        let nieuwItem;
+        if (!titel && !tekst && !heeftFoto) {
+            nieuwItem = { type: "Leeg", titel: "Zwarte Dia (Pauze)", tekst: " " };
+        } else if (heeftFoto && !tekst && !titel) {
+            nieuwItem = { type: "Foto", titel: "Afbeelding: " + (_eigenDiaFotoNaam || 'Foto'), tekst: _eigenDiaFotoData };
+        } else {
+            nieuwItem = {
+                type: "Vrij",
+                titel: titel || (heeftFoto ? (_eigenDiaFotoNaam || 'Eigen Dia') : 'Eigen Dia'),
+                tekst: tekst || ' ',
+                align: _eigenDiaAlign,
+                bold: _eigenDiaBold
+            };
+            if (heeftFoto) {
+                nieuwItem.foto = _eigenDiaFotoData;
+                nieuwItem.fotoNaam = _eigenDiaFotoNaam || 'Afbeelding';
+                nieuwItem.fotoPositie = _eigenDiaFotoPositie;
+            }
+        }
+
+        if (_eigenDiaBewerkIndex >= 0 && liturgieVolgorde[_eigenDiaBewerkIndex]) {
+            const oud = liturgieVolgorde[_eigenDiaBewerkIndex];
+            if (nieuwItem.type === 'Vrij' && oud.tekstX !== undefined && !nieuwItem.foto) {
+                nieuwItem.tekstX = oud.tekstX;
+                nieuwItem.tekstY = oud.tekstY;
+                nieuwItem.tekstW = oud.tekstW;
+                nieuwItem.tekstH = oud.tekstH;
+            }
+            liturgieVolgorde[_eigenDiaBewerkIndex] = nieuwItem;
+            previewItemIdx = _eigenDiaBewerkIndex;
+            if (window.toonToast) window.toonToast(`✅ '${nieuwItem.titel}' bijgewerkt!`, 'success');
+        } else {
+            liturgieVolgorde.push(nieuwItem);
+            previewItemIdx = liturgieVolgorde.length - 1;
+            if (window.toonToast) window.toonToast(`✅ '${nieuwItem.titel}' toegevoegd aan de liturgie!`, 'success');
+        }
+
+        window.sluitEigenDiaModal();
+        window.tekenVolgorde();
+    };
 
     // =====================================================================
     // --- LIVE SLIDE PREVIEW ENGINE ---
@@ -15767,7 +16041,7 @@ Antwoord UITSLUITEND in valide JSON:
             tekenLiveSlideStrip();
             return;
         }
-        if (item.type === 'Leeg' || !item.tekst || item.tekst.trim() === '' || item.tekst === ' ') {
+        if (item.type === 'Leeg' || ((!item.tekst || item.tekst.trim() === '' || item.tekst === ' ') && !item.foto)) {
             preview.innerHTML = `
                 <div class="w-full h-full flex flex-col items-center justify-center text-gray-500/70 select-none pointer-events-none">
                     <span class="text-xl mb-1">⬛</span>
@@ -15787,10 +16061,13 @@ Antwoord UITSLUITEND in valide JSON:
         hint.classList.remove('hidden');
 
         if (previewSubSlide >= previewSubSlides.length) previewSubSlide = 0;
-        const slide = previewSubSlides[previewSubSlide];
+        const slide = previewSubSlides[previewSubSlide] || { regels: [], fontSize: 36, diaTitel: item.titel || '' };
+
+        const heeftVrijFoto = item.type === 'Vrij' && Boolean(item.foto);
+        const isRechtsVrijFoto = heeftVrijFoto && item.fotoPositie === 'rechts';
 
         const defX = window.getDefTekstX ? window.getDefTekstX() : TEKST_DEF_X;
-        const defW = window.getDefTekstW ? window.getDefTekstW() : TEKST_DEF_W;
+        const defW = isRechtsVrijFoto ? 4.9 : (window.getDefTekstW ? window.getDefTekstW() : TEKST_DEF_W);
         const tx = item.tekstX ?? defX;
         const ty = item.tekstY ?? TEKST_DEF_Y;
         const tw = item.tekstW ?? defW;
@@ -15803,11 +16080,16 @@ Antwoord UITSLUITEND in valide JSON:
         const titleTopPct = (TITEL_Y / SLIDE_H * 100).toFixed(2);
         const previewFS = Math.max(6, slide.fontSize * scale);
         const titleFS = Math.max(5, 18 * scale);
-        const tekst = slide.regels.join('\n');
+        const tekst = (slide.regels || []).join('\n');
 
         const font = getFont();
         const canvas2 = document.getElementById('slideCanvas');
-        if (isLivestream()) {
+        if (heeftVrijFoto && !isRechtsVrijFoto) {
+            canvas2.style.backgroundImage = `url('${item.foto}')`;
+            canvas2.style.backgroundSize = 'cover';
+            canvas2.style.backgroundPosition = 'center';
+            canvas2.style.backgroundColor = 'black';
+        } else if (isLivestream()) {
             canvas2.style.backgroundImage = `url('${LIVESTREAM_BG}')`;
             canvas2.style.backgroundSize = 'cover';
             canvas2.style.backgroundPosition = 'center';
@@ -15821,7 +16103,16 @@ Antwoord UITSLUITEND in valide JSON:
         const tekstAlign = window.getDiaAlign(item, previewSubSlide);
         updateSlideAlignKnoppenUI();
 
+        const vrijBgOverlay = (heeftVrijFoto && !isRechtsVrijFoto)
+            ? `<div class="absolute inset-0 bg-black/50 pointer-events-none"></div>`
+            : '';
+        const vrijRechtsFotoHtml = isRechtsVrijFoto
+            ? `<div class="absolute flex items-center justify-center pointer-events-none" style="left:56%;top:14%;width:39%;height:74%;"><img src="${item.foto}" class="max-w-full max-h-full object-contain rounded" alt="" /></div>`
+            : '';
+
         preview.innerHTML = `
+            ${vrijBgOverlay}
+            ${vrijRechtsFotoHtml}
             <div id="slideTitleText" class="absolute text-white font-bold truncate pointer-events-none" style="left:${titleLeftPct}%;top:${titleTopPct}%;width:${tWidthPct}%;font-size:${titleFS}px;font-family:${font};opacity:0.7">
                 ${escapeHtml(slide.diaTitel || item.titel)}
             </div>
@@ -16341,6 +16632,7 @@ Antwoord UITSLUITEND in valide JSON:
             if(item.type === 'Foto') icon = '📸 ';
             else if(item.type === 'QR') icon = '💳 ';
             else if(item.type === 'Leeg') icon = '⬛ ';
+            else if(item.type === 'Vrij') icon = item.foto ? '🖼️ ' : '📝 ';
 
             const isActive = index === previewItemIdx;
             const aantalDias = diasPerItem[index] || 1;
@@ -17257,6 +17549,7 @@ window.addEventListener('keydown', (e) => {
         if (checkModal('bevestigModal', () => window.sluitBevestigModal && window.sluitBevestigModal(false))) return;
         if (checkModal('schriftlezingKeuzeModal', window.sluitSchriftlezingKeuzeModal)) return;
         if (checkModal('desktopCommandPalette', () => window.DeviceEngine?.toggleCommandPalette(false))) return;
+        if (checkModal('eigenDiaModal', window.sluitEigenDiaModal)) return;
         if (checkModal('welkomstdiaModal', sluitWelkomstdiaModal)) return;
         if (checkModal('preflightModal', window.sluitPreflightModal)) return;
         if (checkModal('tikkieModal', window.sluitTikkieModal)) return;
@@ -17473,7 +17766,10 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
             return;
         }
 
-        if (!item.tekst || item.tekst.trim() === "") {
+        const heeftVrijFoto = item.type === "Vrij" && Boolean(item.foto);
+        const isRechtsVrijFoto = heeftVrijFoto && item.fotoPositie === "rechts";
+
+        if ((!item.tekst || item.tekst.trim() === "") && !heeftVrijFoto) {
             let slide = pres.addSlide();
             slide.background = pptBg;
             slide.addText(item.titel || "", { x: 0.6, y: 0.3, w: 8.8, h: 0.4, color: "BBBBBB", fontSize: 18, fontFace: pptFont, align: "left" });
@@ -17482,43 +17778,58 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
         }
 
         const defX = window.getDefTekstX ? window.getDefTekstX() : TEKST_DEF_X;
-        const defW = window.getDefTekstW ? window.getDefTekstW() : TEKST_DEF_W;
+        const defW = isRechtsVrijFoto ? 4.9 : (window.getDefTekstW ? window.getDefTekstW() : TEKST_DEF_W);
         const tx = item.tekstX ?? defX;
         const ty = item.tekstY ?? TEKST_DEF_Y;
         const tw = item.tekstW ?? defW;
         const th = item.tekstH ?? TEKST_DEF_H;
-        const subSlides = berekenSubSlidesVoorItem(item);
+        let subSlides = berekenSubSlidesVoorItem(item);
+        if (heeftVrijFoto && (!subSlides || subSlides.length === 0)) {
+            subSlides = [{ regels: [], fontSize: fSize, diaTitel: item.titel || '' }];
+        }
         const isTekstBold = (item.bold !== undefined) ? item.bold : (window.isBold ? window.isBold() : false);
 
         subSlides.forEach((sub, subIdx) => {
-            if (!sub.regels.length) return;
+            if (!sub.regels.length && !heeftVrijFoto) return;
             const tekstAlign = window.getDiaAlign(item, subIdx);
             let slide = pres.addSlide();
-            slide.background = pptBg;
+            if (heeftVrijFoto && !isRechtsVrijFoto) {
+                slide.background = { data: item.foto };
+                slide.addShape(pres.ShapeType.rect, { x: 0, y: 0, w: SLIDE_W, h: SLIDE_H, fill: { color: "000000", transparency: 48 }, line: { color: "000000", transparency: 100 } });
+            } else {
+                slide.background = pptBg;
+            }
+            if (isRechtsVrijFoto) {
+                slide.addImage({ data: item.foto, x: 5.65, y: 0.85, w: 3.85, h: 4.15, sizing: { type: 'contain', w: 3.85, h: 4.15 } });
+            }
             let diaTitel = sub.diaTitel || item.titel || "";
             if (item.type === "Zang" && typeof window.expandeerLiedAfkorting === 'function') {
                 diaTitel = window.expandeerLiedAfkorting(diaTitel);
             }
-            slide.addText(diaTitel, { x: tx, y: TITEL_Y, w: tw, h: 0.4, color: "BBBBBB", fontSize: 18, bold: true, fontFace: pptFont, align: "left", valign: "top" });
+            if (diaTitel) {
+                slide.addText(diaTitel, { x: tx, y: TITEL_Y, w: tw, h: 0.4, color: "BBBBBB", fontSize: 18, bold: true, fontFace: pptFont, align: "left", valign: "top" });
+            }
 
-            const heeftVetOpmaak = sub.regels.some(r => /\*\*.*?\*\*|<b>.*?<\/b>/i.test(r));
-            if (heeftVetOpmaak) {
-                const runs = bouwPptxTextRuns(sub.regels, sub.fontSize, pptFont, isTekstBold);
-                slide.addText(runs, {
-                    x: tx, y: ty, w: tw, h: th,
-                    align: tekstAlign,
-                    valign: "middle",
-                    fontFace: pptFont, lineSpacing: sub.fontSize * 1.2
-                });
-            } else {
-                slide.addText(sub.regels.join('\n'), {
-                    x: tx, y: ty, w: tw, h: th,
-                    color: "FFFFFF", fontSize: sub.fontSize,
-                    bold: isTekstBold,
-                    align: tekstAlign,
-                    valign: "middle",
-                    fontFace: pptFont, lineSpacing: sub.fontSize * 1.2
-                });
+            if (sub.regels.length > 0) {
+                const heeftVetOpmaak = sub.regels.some(r => /\*\*.*?\*\*|<b>.*?<\/b>/i.test(r));
+                if (heeftVetOpmaak) {
+                    const runs = bouwPptxTextRuns(sub.regels, sub.fontSize, pptFont, isTekstBold);
+                    slide.addText(runs, {
+                        x: tx, y: ty, w: tw, h: th,
+                        align: tekstAlign,
+                        valign: "middle",
+                        fontFace: pptFont, lineSpacing: sub.fontSize * 1.2
+                    });
+                } else {
+                    slide.addText(sub.regels.join('\n'), {
+                        x: tx, y: ty, w: tw, h: th,
+                        color: "FFFFFF", fontSize: sub.fontSize,
+                        bold: isTekstBold,
+                        align: tekstAlign,
+                        valign: "middle",
+                        fontFace: pptFont, lineSpacing: sub.fontSize * 1.2
+                    });
+                }
             }
         });
     });
@@ -17875,6 +18186,101 @@ window.verstuurExportFeedback = async function() {
     }
 };
 </script>
+
+<!-- EIGEN DIA STUDIO MODAL (Tekst, Foto of Lege Zwarte Dia) -->
+<div id="eigenDiaModal" class="fixed inset-0 z-[116] hidden flex items-center justify-center bg-black/40 modal-backdrop-safe transition-opacity p-3 md:p-6" onclick="if(event.target === this) window.sluitEigenDiaModal()">
+    <div class="bg-white dark:bg-[#1C1C1E] dark:text-white rounded-[24px] sm:rounded-[28px] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.25)] ring-1 ring-black/[0.05] dark:ring-white/10 w-full max-w-4xl overflow-hidden flex flex-col transform transition-all modal-animate max-h-[92vh]">
+        <!-- Header -->
+        <div class="p-4 md:p-5 border-b border-gray-100 dark:border-white/10 flex justify-between items-center flex-shrink-0 bg-white dark:bg-[#1C1C1E]">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-2xl bg-blue-500/10 dark:bg-blue-500/20 text-[#007AFF] flex items-center justify-center text-lg shadow-2xs flex-shrink-0">📝</div>
+                <div>
+                    <span id="eigenDiaModalTitel" class="text-sm sm:text-base font-bold text-[#1D1D1F] dark:text-white block">Eigen Dia Toevoegen</span>
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400">Typ je eigen tekst, upload een foto (of combineer ze) — of kies een lege zwarte dia</p>
+                </div>
+            </div>
+            <button type="button" onclick="window.sluitEigenDiaModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer" title="Sluiten" aria-label="Sluiten">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+        </div>
+
+        <!-- Body -->
+        <div class="p-4 md:p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <!-- Links: Live 16:9 Preview -->
+            <div class="lg:col-span-6 flex flex-col gap-2">
+                <div class="flex items-center justify-between px-1">
+                    <span class="text-[11px] font-bold text-[#86868B] dark:text-gray-400 uppercase tracking-wider">Live Voorbeeld (16:9)</span>
+                    <span class="text-[11px] text-gray-400">Tip: lege regel = extra dia</span>
+                </div>
+                <div id="eigenDiaPreviewContainer" class="aspect-video bg-black rounded-2xl relative overflow-hidden shadow-inner border border-gray-800 select-none">
+                    <div id="eigenDiaPreviewContent" class="w-full h-full relative"></div>
+                </div>
+            </div>
+
+            <!-- Rechts: Invoer -->
+            <div class="lg:col-span-6 flex flex-col gap-3.5">
+                <div class="bg-[#F5F5F7]/80 dark:bg-white/5 rounded-2xl p-3.5 flex flex-col gap-1.5 border border-black/[0.03] dark:border-white/10">
+                    <label for="eigenDiaTitelInput" class="text-xs font-bold text-[#1D1D1F] dark:text-white">Titel / Kopje <span class="font-normal text-gray-400">(optioneel)</span></label>
+                    <input id="eigenDiaTitelInput" type="text" placeholder="Bijv. Mededelingen, Gebed, Afkondigingen..." oninput="window.updateEigenDiaPreview()" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-sm focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all">
+                </div>
+
+                <div class="bg-[#F5F5F7]/80 dark:bg-white/5 rounded-2xl p-3.5 flex flex-col gap-2 border border-black/[0.03] dark:border-white/10">
+                    <div class="flex items-center justify-between">
+                        <label for="eigenDiaTekstInput" class="text-xs font-bold text-[#1D1D1F] dark:text-white">Tekst op de dia <span class="font-normal text-gray-400">(optioneel)</span></label>
+                        <span class="text-[10px] text-gray-400">**vetgedrukt** mogelijk</span>
+                    </div>
+                    <textarea id="eigenDiaTekstInput" rows="4" placeholder="Typ hier je eigen tekst voor op het scherm..." oninput="window.updateEigenDiaPreview()" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl p-3 text-sm leading-relaxed focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all resize-y"></textarea>
+
+                    <!-- Uitlijning & Vetgedrukt -->
+                    <div class="flex items-center gap-1.5 pt-0.5">
+                        <button type="button" id="eigenDiaAlign-left" onclick="window.zetEigenDiaAlign('left')" class="flex-1 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#2C2C2E] text-gray-600 border border-gray-200 cursor-pointer">Links</button>
+                        <button type="button" id="eigenDiaAlign-center" onclick="window.zetEigenDiaAlign('center')" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-[#007AFF] text-white cursor-pointer">Midden</button>
+                        <button type="button" id="eigenDiaAlign-right" onclick="window.zetEigenDiaAlign('right')" class="flex-1 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#2C2C2E] text-gray-600 border border-gray-200 cursor-pointer">Rechts</button>
+                        <button type="button" id="eigenDiaBoldBtn" onclick="window.toggleEigenDiaBold()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-[#2C2C2E] text-gray-600 border border-gray-200 cursor-pointer" title="Vetgedrukt aan/uit">B</button>
+                    </div>
+                </div>
+
+                <!-- Foto upload -->
+                <div class="bg-[#F5F5F7]/80 dark:bg-white/5 rounded-2xl p-3.5 flex flex-col gap-2.5 border border-black/[0.03] dark:border-white/10"
+                     ondragover="event.preventDefault(); this.classList.add('ring-2','ring-[#007AFF]');"
+                     ondragleave="this.classList.remove('ring-2','ring-[#007AFF]');"
+                     ondrop="event.preventDefault(); this.classList.remove('ring-2','ring-[#007AFF]'); if(event.dataTransfer.files[0]) window.verwerkEigenDiaFoto(event.dataTransfer.files[0]);">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-[#1D1D1F] dark:text-white">Foto / Afbeelding <span class="font-normal text-gray-400">(optioneel)</span></span>
+                        <button type="button" onclick="document.getElementById('eigenDiaFotoInput').click()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60 hover:bg-blue-100 transition-colors cursor-pointer">
+                            🖼️ Kies foto
+                        </button>
+                        <input id="eigenDiaFotoInput" type="file" accept="image/*" class="hidden" onchange="window.verwerkEigenDiaFoto(event)" />
+                    </div>
+
+                    <div id="eigenDiaFotoInfo" class="hidden flex items-center gap-2.5 bg-white dark:bg-[#2C2C2E] p-2 rounded-xl border border-gray-200 dark:border-white/10">
+                        <img id="eigenDiaFotoThumb" src="" alt="" class="w-12 h-9 object-cover rounded-lg flex-shrink-0 bg-black" />
+                        <span id="eigenDiaFotoNaam" class="text-xs font-medium text-gray-700 dark:text-gray-200 truncate flex-grow"></span>
+                        <button type="button" onclick="window.verwijderEigenDiaFoto()" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer">Verwijder</button>
+                    </div>
+
+                    <div id="eigenDiaFotoPositieWrap" class="hidden flex items-center gap-1.5">
+                        <button type="button" id="eigenDiaFotoPos-achtergrond" onclick="window.zetEigenDiaFotoPositie('achtergrond')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-[#007AFF] text-white cursor-pointer">Als achtergrond</button>
+                        <button type="button" id="eigenDiaFotoPos-rechts" onclick="window.zetEigenDiaFotoPositie('rechts')" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-white dark:bg-[#2C2C2E] text-gray-600 border border-gray-200 cursor-pointer">Rechts naast tekst</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="p-4 md:p-5 flex flex-col-reverse sm:flex-row justify-between items-center gap-2.5 bg-white dark:bg-[#1C1C1E] border-t border-gray-100 dark:border-white/10 flex-shrink-0">
+            <button type="button" id="eigenDiaLegeKnop" onclick="window.voegLegeDiaDirectUitModal()" class="w-full sm:w-auto px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/15 transition-colors cursor-pointer">
+                ⬛ Lege zwarte dia
+            </button>
+            <div class="flex gap-2.5 w-full sm:w-auto justify-end">
+                <button type="button" onclick="window.sluitEigenDiaModal()" class="px-4 py-2.5 rounded-2xl text-sm font-semibold text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors cursor-pointer">Annuleren</button>
+                <button type="button" id="eigenDiaOpslaanKnop" onclick="window.slaEigenDiaOp()" class="flex-1 sm:flex-none px-6 py-2.5 rounded-2xl text-sm font-semibold text-white bg-[#007AFF] hover:bg-blue-600 transition-colors shadow-md active:scale-98 cursor-pointer">
+                    Dia toevoegen
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- WELKOMSTDIA CUSTOMIZER MODAL -->
 <div id="welkomstdiaModal" class="fixed inset-0 z-[115] hidden flex items-center justify-center bg-black/40 modal-backdrop-safe transition-opacity p-3 md:p-6" onclick="if(event.target === this) sluitWelkomstdiaModal()">

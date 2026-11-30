@@ -307,5 +307,15 @@ test('Welkomstdia bevat geïntegreerde Meelees-QR rechts in PowerPoint, previews
     assert.ok(obsJs.includes('Meekijken op telefoon'), 'Geïntegreerde Meelees-QR ontbreekt in Live Beamer (obs-regie.js)');
 });
 
+test('Eigen Dia Studio ondersteunt eigen tekst, foto-upload, live preview en lege zwarte dia', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const obsJs = fs.readFileSync(path.join(ROOT, 'js', 'obs-regie.js'), 'utf8');
+    assert.ok(html.includes('id="eigenDiaModal"'), 'eigenDiaModal ontbreekt in index.html');
+    assert.ok(html.includes('window.openEigenDiaModal'), 'window.openEigenDiaModal ontbreekt');
+    assert.ok(html.includes('window.verwerkEigenDiaFoto'), 'Foto-upload handler voor Eigen Dia ontbreekt');
+    assert.ok(html.includes('window.voegLegeDiaDirectUitModal'), '1-klik lege zwarte dia knop ontbreekt');
+    assert.ok(obsJs.includes("item.type === 'Vrij'"), 'Live Beamer ondersteunt type Vrij nog niet');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);
