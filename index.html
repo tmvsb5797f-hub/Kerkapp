@@ -15218,6 +15218,23 @@ Antwoord UITSLUITEND in valide JSON:
         tekenSlidePreview();
     };
 
+    function berekenWelkomLiedOpmaak(regels, heeftVoorganger, heeftQr) {
+        const lijst = Array.isArray(regels) ? regels.filter(Boolean) : [];
+        const charsPerLine = heeftQr ? 25 : 35;
+        const estLines = lijst.reduce((sum, r) => sum + Math.max(1, Math.ceil(String(r).length / charsPerLine)), 0) || 1;
+        const topPct = heeftVoorganger ? 29.0 : 16.5;
+        const maxHeightPct = heeftVoorganger ? 50.0 : 62.0;
+        const pptY = heeftVoorganger ? 1.63 : 0.93;
+        const pptH = heeftVoorganger ? 2.85 : 3.55;
+        const lineHeight = estLines > 8 ? 1.28 : (estLines > 6 ? 1.38 : 1.48);
+        const maxPx720 = 405 * (maxHeightPct / 100);
+        const rawFs = Math.floor((maxPx720 / estLines) / lineHeight);
+        const fontSize = Math.max(11, Math.min(18, rawFs));
+        const pptLineSpacing = Math.round(fontSize * lineHeight);
+        return { topPct, maxHeightPct, pptY, pptH, fontSize, lineHeight, pptLineSpacing, estLines };
+    }
+    window.berekenWelkomLiedOpmaak = berekenWelkomLiedOpmaak;
+
     function tekenWelkomstdiaOpHoofdCanvas(preview, canvas, scale) {
         if (!preview || !canvas) return;
         if (isLivestream()) {
@@ -15241,10 +15258,11 @@ Antwoord UITSLUITEND in valide JSON:
             : (liturgieVolgorde || []).filter(it => it.type === 'Schriftlezing').map(it => (it.titel || '').replace(' (HSV)', ''));
 
         const toonQr = (typeof meeleesAan === 'function') ? meeleesAan() : true;
-        const leftMaxW = toonQr ? '34%' : '48%';
-        const midLeft = toonQr ? '41%' : '54%';
-        const midWidth = toonQr ? '32%' : '42%';
-        const bijbelW = toonQr ? '66%' : '88%';
+        const leftMaxW = toonQr ? '32%' : '48%';
+        const midLeft = toonQr ? '38%' : '54%';
+        const midWidth = toonQr ? '35.5%' : '42%';
+        const bijbelW = toonQr ? '68%' : '88%';
+        const liedOpmaak = berekenWelkomLiedOpmaak(liederenRegels, true, toonQr);
 
         let html = '';
         const titleFS = Math.max(12, Math.round(48 * scale));
@@ -15266,24 +15284,24 @@ Antwoord UITSLUITEND in valide JSON:
         const iconSize = Math.max(10, Math.round(26 * scale));
         if (voorganger) {
             html += `
-            <div class="absolute flex items-center gap-1.5 select-none pointer-events-none" style="left:${midLeft};top:21.3%;width:${midWidth};">
+            <div class="absolute flex items-center gap-1.5 select-none pointer-events-none" style="left:${midLeft};top:15.5%;width:${midWidth};">
                 <img src="data:image/svg+xml;base64,${PPT_BASE64_VOORGANGER}" style="width:${iconSize}px;height:${iconSize}px;flex-shrink:0;" alt="" />
                 <span class="text-white truncate" style="font-size:${voorgangerFS}px;font-family:${font};">${escapeHtml(voorganger)}</span>
             </div>`;
         } else {
             html += `
-            <div class="absolute flex items-center gap-1.5 select-none pointer-events-none opacity-35" style="left:${midLeft};top:21.3%;width:${midWidth};">
+            <div class="absolute flex items-center gap-1.5 select-none pointer-events-none opacity-35" style="left:${midLeft};top:15.5%;width:${midWidth};">
                 <img src="data:image/svg+xml;base64,${PPT_BASE64_VOORGANGER}" style="width:${iconSize}px;height:${iconSize}px;flex-shrink:0;" alt="" />
                 <span class="text-white italic truncate" style="font-size:${ Math.max(8, Math.round(16 * scale)) }px;font-family:${font};">Voorganger...</span>
             </div>`;
         }
 
         if (liederenRegels.length > 0) {
-            const liedFS = Math.max(7, Math.round(17 * scale));
+            const liedFS = Math.max(7, Math.round(liedOpmaak.fontSize * scale));
             html += `
-            <div class="absolute flex items-start gap-1.5 select-none pointer-events-none" style="left:${midLeft};top:37.3%;width:${midWidth};max-height:42%;overflow:hidden;">
+            <div class="absolute flex items-start gap-1.5 select-none pointer-events-none" style="left:${midLeft};top:${liedOpmaak.topPct}%;width:${midWidth};max-height:${liedOpmaak.maxHeightPct}%;">
                 <img src="data:image/svg+xml;base64,${PPT_BASE64_MUZIEK}" style="width:${iconSize}px;height:${iconSize}px;flex-shrink:0;margin-top:2px;" alt="" />
-                <div class="text-white whitespace-pre-line" style="font-size:${liedFS}px;font-family:${font};line-height:1.5;">${escapeHtml(liederenRegels.join('\n'))}</div>
+                <div class="text-white whitespace-pre-line" style="font-size:${liedFS}px;font-family:${font};line-height:${liedOpmaak.lineHeight};">${escapeHtml(liederenRegels.join('\n'))}</div>
             </div>`;
         }
 
@@ -15298,11 +15316,11 @@ Antwoord UITSLUITEND in valide JSON:
 
         if (toonQr && typeof maakQRDataURL === 'function') {
             const qrSrc = maakQRDataURL(getVoorbeeldOfActieveMeeleesUrl(), 6, 2);
-            const qrPx = Math.max(36, Math.round(148 * scale));
-            const qrCap1 = Math.max(7, Math.round(15 * scale));
-            const qrCap2 = Math.max(6, Math.round(12.5 * scale));
+            const qrPx = Math.max(36, Math.round(144 * scale));
+            const qrCap1 = Math.max(7, Math.round(14.5 * scale));
+            const qrCap2 = Math.max(6, Math.round(12 * scale));
             html += `
-            <div class="absolute flex flex-col items-center text-center select-none pointer-events-none" style="left:73.5%;top:21%;width:22%;">
+            <div class="absolute flex flex-col items-center text-center select-none pointer-events-none" style="left:75%;top:21%;width:21%;">
                 <img src="${qrSrc}" style="width:${qrPx}px;height:${qrPx}px;image-rendering:pixelated;" alt="Meelees QR" />
                 <div class="text-white font-bold mt-1.5 leading-tight" style="font-size:${qrCap1}px;font-family:${font};">Meekijken op telefoon</div>
                 <div class="text-[#CCCCCC] leading-tight mt-0.5" style="font-size:${qrCap2}px;font-family:${font};">Scan met uw camera</div>
@@ -17083,10 +17101,11 @@ function updateWelkomstdiaPreview() {
 
     const toonMeeleesQrEl = document.getElementById('welkomToonMeeleesQrToggle');
     const toonQr = toonMeeleesQrEl ? toonMeeleesQrEl.checked : ((typeof meeleesAan === 'function') ? meeleesAan() : true);
-    const leftMaxW = toonQr ? '34%' : '48%';
-    const midLeft = toonQr ? '41%' : '54%';
-    const midWidth = toonQr ? '32%' : '42%';
-    const bijbelW = toonQr ? '66%' : '88%';
+    const leftMaxW = toonQr ? '32%' : '48%';
+    const midLeft = toonQr ? '38%' : '54%';
+    const midWidth = toonQr ? '35.5%' : '42%';
+    const bijbelW = toonQr ? '68%' : '88%';
+    const liedOpmaak = berekenWelkomLiedOpmaak(liederenRegels, Boolean(voorganger), toonQr);
 
     let html = '';
 
@@ -17115,20 +17134,20 @@ function updateWelkomstdiaPreview() {
         const voorgangerFS = Math.max(8, Math.round((toonQr ? 21 : 22) * scale));
         const iconSize = Math.max(10, Math.round(28.8 * scale));
         html += `
-        <div class="absolute flex items-center gap-1.5 select-none" style="left:${midLeft};top:21.3%;width:${midWidth};">
+        <div class="absolute flex items-center gap-1.5 select-none" style="left:${midLeft};top:15.5%;width:${midWidth};">
             <img src="data:image/svg+xml;base64,${PPT_BASE64_VOORGANGER}" style="width:${iconSize}px;height:${iconSize}px;flex-shrink:0;" alt="" />
             <span class="text-white truncate" style="font-size:${voorgangerFS}px;font-family:${font};">${escapeHtml(voorganger)}</span>
         </div>`;
     }
 
-    // 4. Liederen
+    // 4. Liederen (schalen automatisch zodat niets wegvalt)
     if (toonLiederen && liederenRegels.length > 0) {
-        const liedFS = Math.max(7, Math.round(18 * scale));
+        const liedFS = Math.max(7, Math.round(liedOpmaak.fontSize * scale));
         const iconSize = Math.max(10, Math.round(28.8 * scale));
         html += `
-        <div class="absolute flex items-start gap-1.5 select-none" style="left:${midLeft};top:37.3%;width:${midWidth};max-height:42%;overflow:hidden;">
+        <div class="absolute flex items-start gap-1.5 select-none" style="left:${midLeft};top:${liedOpmaak.topPct}%;width:${midWidth};max-height:${liedOpmaak.maxHeightPct}%;">
             <img src="data:image/svg+xml;base64,${PPT_BASE64_MUZIEK}" style="width:${iconSize}px;height:${iconSize}px;flex-shrink:0;margin-top:2px;" alt="" />
-            <div class="text-white whitespace-pre-line" style="font-size:${liedFS}px;font-family:${font};line-height:1.55;">${escapeHtml(liederenRegels.join('\n'))}</div>
+            <div class="text-white whitespace-pre-line" style="font-size:${liedFS}px;font-family:${font};line-height:${liedOpmaak.lineHeight};">${escapeHtml(liederenRegels.join('\n'))}</div>
         </div>`;
     }
 
@@ -17146,11 +17165,11 @@ function updateWelkomstdiaPreview() {
     // 6. Meelees QR rechts
     if (toonQr && typeof maakQRDataURL === 'function') {
         const qrSrc = maakQRDataURL(getVoorbeeldOfActieveMeeleesUrl(), 6, 2);
-        const qrPx = Math.max(36, Math.round(148 * scale));
-        const qrCap1 = Math.max(7, Math.round(15 * scale));
-        const qrCap2 = Math.max(6, Math.round(12.5 * scale));
+        const qrPx = Math.max(36, Math.round(144 * scale));
+        const qrCap1 = Math.max(7, Math.round(14.5 * scale));
+        const qrCap2 = Math.max(6, Math.round(12 * scale));
         html += `
-        <div class="absolute flex flex-col items-center text-center select-none" style="left:73.5%;top:21%;width:22%;">
+        <div class="absolute flex flex-col items-center text-center select-none" style="left:75%;top:21%;width:21%;">
             <img src="${qrSrc}" style="width:${qrPx}px;height:${qrPx}px;image-rendering:pixelated;" alt="Meelees QR" />
             <div class="text-white font-bold mt-2 leading-tight" style="font-size:${qrCap1}px;font-family:${font};">Meekijken op telefoon</div>
             <div class="text-[#CCCCCC] leading-tight mt-0.5" style="font-size:${qrCap2}px;font-family:${font};">Scan met uw camera</div>
@@ -17360,11 +17379,11 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
             : (window.getActieveGemeente ? window.getActieveGemeente() : "Bethelkerk Maassluis")) 
         : "";
 
-    const leftColW = heeftRechterQr ? 3.45 : 5.0;
-    const midIconX = heeftRechterQr ? 4.1 : 5.4;
-    const midTextX = heeftRechterQr ? 4.65 : 6.0;
-    const midTextW = heeftRechterQr ? 2.55 : 3.5;
-    const bijbelTextW = heeftRechterQr ? 6.0 : 8.5;
+    const leftColW = heeftRechterQr ? 3.2 : 5.0;
+    const midIconX = heeftRechterQr ? 3.8 : 5.4;
+    const midTextX = heeftRechterQr ? 4.3 : 6.0;
+    const midTextW = heeftRechterQr ? 3.05 : 3.5;
+    const bijbelTextW = heeftRechterQr ? 6.2 : 8.5;
 
     if (titelTekst) {
         welcomeSlide.addText(titelTekst, { x: 0.5, y: 0.7, w: leftColW, h: 0.85, color: "FFFFFF", fontSize: heeftRechterQr ? 48 : 50, fontFace: pptFont, bold: true, align: "left" });
@@ -17379,8 +17398,8 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
     }
 
     if (voorganger) {
-        welcomeSlide.addImage({ data: "data:image/svg+xml;base64," + base64Voorganger, x: midIconX, y: 1.25, w: 0.4, h: 0.4 });
-        welcomeSlide.addText(voorganger, { x: midTextX, y: 1.2, w: midTextW, h: 0.6, color: "FFFFFF", fontSize: heeftRechterQr ? 21 : 22, fontFace: pptFont, align: "left" });
+        welcomeSlide.addImage({ data: "data:image/svg+xml;base64," + base64Voorganger, x: midIconX, y: 0.88, w: 0.4, h: 0.4 });
+        welcomeSlide.addText(voorganger, { x: midTextX, y: 0.83, w: midTextW, h: 0.55, color: "FFFFFF", fontSize: heeftRechterQr ? 21 : 22, fontFace: pptFont, align: "left" });
     }
 
     let zangLijst = [];
@@ -17393,8 +17412,9 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
     }
 
     if (zangLijst.length > 0) {
-        welcomeSlide.addImage({ data: "data:image/svg+xml;base64," + base64Muziek, x: midIconX, y: 2.15, w: 0.4, h: 0.4 });
-        welcomeSlide.addText(zangLijst.join('\n'), { x: midTextX, y: 2.1, w: midTextW, h: 2.5, color: "FFFFFF", fontSize: 18, fontFace: pptFont, align: "left", valign: "top", lineSpacing: 23 });
+        const liedOpmaak = berekenWelkomLiedOpmaak(zangLijst, Boolean(voorganger), heeftRechterQr);
+        welcomeSlide.addImage({ data: "data:image/svg+xml;base64," + base64Muziek, x: midIconX, y: liedOpmaak.pptY + 0.04, w: 0.4, h: 0.4 });
+        welcomeSlide.addText(zangLijst.join('\n'), { x: midTextX, y: liedOpmaak.pptY, w: midTextW, h: liedOpmaak.pptH, color: "FFFFFF", fontSize: liedOpmaak.fontSize, fontFace: pptFont, align: "left", valign: "top", lineSpacing: liedOpmaak.pptLineSpacing });
     }
 
     const bijbelLijst = (typeof window.getWelkomstdiaBijbelLijst === 'function')
@@ -17406,9 +17426,9 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
     }
 
     if (heeftRechterQr) {
-        welcomeSlide.addImage({ data: meeleesQrData, x: 7.425, y: 1.18, w: 2.05, h: 2.05, rounding: false });
-        welcomeSlide.addText("Meekijken op telefoon", { x: 7.25, y: 3.32, w: 2.4, h: 0.35, color: "FFFFFF", fontSize: 15, bold: true, fontFace: pptFont, align: "center" });
-        welcomeSlide.addText("Scan met uw camera", { x: 7.25, y: 3.63, w: 2.4, h: 0.3, color: "CCCCCC", fontSize: 12.5, fontFace: pptFont, align: "center" });
+        welcomeSlide.addImage({ data: meeleesQrData, x: 7.55, y: 1.18, w: 2.0, h: 2.0, rounding: false });
+        welcomeSlide.addText("Meekijken op telefoon", { x: 7.38, y: 3.28, w: 2.34, h: 0.35, color: "FFFFFF", fontSize: 14.5, bold: true, fontFace: pptFont, align: "center" });
+        welcomeSlide.addText("Scan met uw camera", { x: 7.38, y: 3.58, w: 2.34, h: 0.3, color: "CCCCCC", fontSize: 12, fontFace: pptFont, align: "center" });
         if (gegenereerdeMeeleesUrl) toonDeelModal(gegenereerdeMeeleesUrl);
     }
 

@@ -2375,12 +2375,17 @@ Van harte Gods zegen toegewenst!`;
             `;
         }
 
-        const leftMaxW = qrImg ? '34%' : '48%';
-        const midLeft = qrImg ? '41%' : '54%';
-        const midWidth = qrImg ? '32%' : '42%';
-        const bijbelW = qrImg ? '66%' : '88%';
-        const zangTekst = (slide.zangLijst || []).join('\n');
+        const leftMaxW = qrImg ? '32%' : '48%';
+        const midLeft = qrImg ? '38%' : '54%';
+        const midWidth = qrImg ? '35.5%' : '42%';
+        const bijbelW = qrImg ? '68%' : '88%';
+        const zangArr = Array.isArray(slide.zangLijst) ? slide.zangLijst.filter(Boolean) : [];
+        const zangTekst = zangArr.join('\n');
         const bijbelTekst = (slide.bijbelLijst || []).join(' & ');
+        const liedOpmaak = (typeof window.berekenWelkomLiedOpmaak === 'function')
+            ? window.berekenWelkomLiedOpmaak(zangArr, Boolean(slide.voorganger), Boolean(qrImg))
+            : { topPct: slide.voorganger ? 29.0 : 16.5, maxHeightPct: slide.voorganger ? 50.0 : 62.0, fontSize: 18, lineHeight: 1.45 };
+        const liedVw = (liedOpmaak.fontSize / 18 * 1.95).toFixed(2);
         const iconVoorganger = window.PPT_BASE64_VOORGANGER ? `<img src="data:image/svg+xml;base64,${window.PPT_BASE64_VOORGANGER}" style="width:clamp(22px,2.8vw,40px);height:clamp(22px,2.8vw,40px);flex-shrink:0;" alt="" />` : '';
         const iconMuziek = window.PPT_BASE64_MUZIEK ? `<img src="data:image/svg+xml;base64,${window.PPT_BASE64_MUZIEK}" style="width:clamp(22px,2.8vw,40px);height:clamp(22px,2.8vw,40px);flex-shrink:0;margin-top:0.15em;" alt="" />` : '';
         const iconBoek = window.PPT_BASE64_BOEK ? `<img src="data:image/svg+xml;base64,${window.PPT_BASE64_BOEK}" style="width:clamp(22px,2.8vw,40px);height:clamp(22px,2.8vw,40px);flex-shrink:0;" alt="" />` : '';
@@ -2392,15 +2397,15 @@ Van harte Gods zegen toegewenst!`;
                 ${slide.datum ? `<div style="position:absolute;left:5%;top:37.5%;max-width:${leftMaxW};font-size:clamp(14px,1.85vw,27px);color:#CCCCCC;">${escapeHtml(slide.datum)}</div>` : ''}
 
                 ${slide.voorganger ? `
-                <div style="position:absolute;left:${midLeft};top:21.3%;width:${midWidth};display:flex;align-items:center;gap:0.65vw;">
+                <div style="position:absolute;left:${midLeft};top:15.5%;width:${midWidth};display:flex;align-items:center;gap:0.65vw;">
                     ${iconVoorganger}
                     <span style="font-size:clamp(17px,2.25vw,33px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(slide.voorganger)}</span>
                 </div>` : ''}
 
                 ${zangTekst ? `
-                <div style="position:absolute;left:${midLeft};top:37.3%;width:${midWidth};max-height:42%;overflow:hidden;display:flex;align-items:flex-start;gap:0.65vw;">
+                <div style="position:absolute;left:${midLeft};top:${liedOpmaak.topPct}%;width:${midWidth};max-height:${liedOpmaak.maxHeightPct}%;display:flex;align-items:flex-start;gap:0.65vw;">
                     ${iconMuziek}
-                    <div style="font-size:clamp(15px,1.95vw,28px);line-height:1.52;white-space:pre-line;">${escapeHtml(zangTekst)}</div>
+                    <div style="font-size:clamp(13px,${liedVw}vw,28px);line-height:${liedOpmaak.lineHeight};white-space:pre-line;">${escapeHtml(zangTekst)}</div>
                 </div>` : ''}
 
                 ${bijbelTekst ? `
@@ -2410,10 +2415,10 @@ Van harte Gods zegen toegewenst!`;
                 </div>` : ''}
 
                 ${qrImg ? `
-                <div style="position:absolute;left:73.5%;top:21%;width:22%;display:flex;flex-direction:column;align-items:center;text-align:center;">
-                    <img src="${qrImg}" alt="Meelees QR-code" style="width:clamp(110px,18.5vw,280px);height:clamp(110px,18.5vw,280px);image-rendering:pixelated;" />
-                    <div style="font-size:clamp(13px,1.6vw,23px);font-weight:700;color:#FFFFFF;margin-top:0.7vw;line-height:1.2;">Meekijken op telefoon</div>
-                    <div style="font-size:clamp(11px,1.35vw,19px);color:#CCCCCC;margin-top:0.2vw;line-height:1.2;">Scan met uw camera</div>
+                <div style="position:absolute;left:75%;top:21%;width:21%;display:flex;flex-direction:column;align-items:center;text-align:center;">
+                    <img src="${qrImg}" alt="Meelees QR-code" style="width:clamp(108px,18vw,270px);height:clamp(108px,18vw,270px);image-rendering:pixelated;" />
+                    <div style="font-size:clamp(13px,1.55vw,22px);font-weight:700;color:#FFFFFF;margin-top:0.7vw;line-height:1.2;">Meekijken op telefoon</div>
+                    <div style="font-size:clamp(11px,1.3vw,18px);color:#CCCCCC;margin-top:0.2vw;line-height:1.2;">Scan met uw camera</div>
                 </div>` : ''}
             </div>
         `;
