@@ -2493,7 +2493,7 @@ Van harte Gods zegen toegewenst!`;
         const isRechtsFoto = heeftFoto && slide.fotoPositie === 'rechts';
 
         // Kruis-veilige coördinaten voor Beamer (X = 0.4", max rechterrand 6.9" zodat tekst altijd vrij blijft van het kruis)
-        const maxRechts = isRechtsFoto ? 5.3 : 6.9;
+        const maxRechts = isRechtsFoto ? 5.3 : (slide._kruisOverride ? 10.0 : 6.9);
         const rawX = (typeof slide.tekstX === 'number') ? slide.tekstX : 0.4;
         const rawW = (typeof slide.tekstW === 'number') ? slide.tekstW : (isRechtsFoto ? 4.9 : 6.5);
         const safeX = Math.max(0.2, Math.min(rawX, maxRechts - 2.0));
@@ -2514,8 +2514,8 @@ Van harte Gods zegen toegewenst!`;
             : `position:absolute;left:${titleLeft}%;top:${titleTop}%;width:${tWidth}%;font-size:clamp(18px, 2.3vw, 42px);font-weight:700;color:#ffffff;opacity:0.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;`;
 
         const textStyle = isMini
-            ? `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;font-size:11px;font-weight:${isBold ? '700' : '400'};line-height:1.26;text-align:${align};color:#ffffff;white-space:pre-line;`
-            : `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;font-size:clamp(28px, ${(slide.fontSize || 38) * 0.115}vw, 76px);font-weight:${isBold ? '700' : '400'};line-height:1.28;text-align:${align};color:#ffffff;white-space:pre-line;`;
+            ? `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;display:flex;align-items:center;font-size:11px;font-weight:${isBold ? '700' : '400'};line-height:1.26;text-align:${align};color:#ffffff;white-space:pre-line;`
+            : `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;display:flex;align-items:center;font-size:clamp(28px, ${(slide.fontSize || 38) * 0.115}vw, 76px);font-weight:${isBold ? '700' : '400'};line-height:1.28;text-align:${align};color:#ffffff;white-space:pre-line;`;
 
         const bgStyle = (heeftFoto && !isRechtsFoto)
             ? `background:#000000 url('${slide.foto}') center/cover no-repeat;`
@@ -2535,7 +2535,7 @@ Van harte Gods zegen toegewenst!`;
                     ${escapeHtml(titelTekst)}
                 </div>
                 <div style="${textStyle}">
-                    ${formatteerMarkdownVoorHtml(tekst)}
+                    <div style="width:100%;text-align:${align};">${formatteerMarkdownVoorHtml(tekst)}</div>
                 </div>
             </div>
         `;
@@ -2615,11 +2615,15 @@ Van harte Gods zegen toegewenst!`;
         if (slide.type === 'Foto') return `<div class="${isMini ? '' : 'kerkapp-stream-anim'}" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;"><img src="${slide.fotoUrl}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>`;
         if (slide.type === 'QR') return renderQrSlideHtml(slide, isMini, true);
 
+        const heeftFoto = Boolean(slide.foto);
+        const isRechtsFoto = heeftFoto && slide.fotoPositie === 'rechts';
+
         // Kruis-veilige coördinaten voor Online/Stream (X = 0.4", max rechterrand 6.9" vrij van het kruis)
+        const maxStreamRechts = isRechtsFoto ? 5.3 : (slide._kruisOverride ? 10.0 : 6.9);
         const rawStreamX = (typeof slide.tekstX === 'number') ? slide.tekstX : 0.4;
-        const rawStreamW = (typeof slide.tekstW === 'number') ? slide.tekstW : 6.5;
-        const safeStreamX = Math.max(0.2, Math.min(rawStreamX, 6.9 - 2.0));
-        const safeStreamW = Math.max(2.0, Math.min(rawStreamW, 6.9 - safeStreamX));
+        const rawStreamW = (typeof slide.tekstW === 'number') ? slide.tekstW : (isRechtsFoto ? 4.9 : 6.5);
+        const safeStreamX = Math.max(0.2, Math.min(rawStreamX, maxStreamRechts - 2.0));
+        const safeStreamW = Math.max(2.0, Math.min(rawStreamW, maxStreamRechts - safeStreamX));
         const tLeft = safeStreamX / 10 * 100;
         const tTop = (slide.tekstY ?? 0.9) / 5.625 * 100;
         const tWidth = safeStreamW / 10 * 100;
@@ -2636,16 +2640,28 @@ Van harte Gods zegen toegewenst!`;
             : `position:absolute;left:${titleLeft}%;top:${titleTop}%;width:${tWidth}%;font-size:clamp(18px, 2.3vw, 42px);font-weight:700;color:#ffffff;opacity:0.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;text-shadow:0 2px 8px rgba(0,0,0,0.95), 0 0 3px rgba(0,0,0,0.95);`;
 
         const textStyle = isMini
-            ? `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;font-size:11px;font-weight:${isBold ? '700' : '400'};line-height:1.26;text-align:${align};color:#ffffff;white-space:pre-line;text-shadow:0 1px 5px rgba(0,0,0,0.95);`
-            : `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;font-size:clamp(28px, ${(slide.fontSize || 38) * 0.115}vw, 76px);font-weight:${isBold ? '700' : '400'};line-height:1.28;text-align:${align};color:#ffffff;white-space:pre-line;text-shadow:0 2px 10px rgba(0,0,0,0.95), 0 0 4px rgba(0,0,0,0.95);`;
+            ? `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;display:flex;align-items:center;font-size:11px;font-weight:${isBold ? '700' : '400'};line-height:1.26;text-align:${align};color:#ffffff;white-space:pre-line;text-shadow:0 1px 5px rgba(0,0,0,0.95);`
+            : `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;display:flex;align-items:center;font-size:clamp(28px, ${(slide.fontSize || 38) * 0.115}vw, 76px);font-weight:${isBold ? '700' : '400'};line-height:1.28;text-align:${align};color:#ffffff;white-space:pre-line;text-shadow:0 2px 10px rgba(0,0,0,0.95), 0 0 4px rgba(0,0,0,0.95);`;
+
+        const bgStyle = (heeftFoto && !isRechtsFoto)
+            ? `background:rgba(0,0,0,0.2) url('${slide.foto}') center/cover no-repeat;`
+            : '';
+        const bgOverlay = (heeftFoto && !isRechtsFoto)
+            ? `<div style="position:absolute;inset:0;background:rgba(0,0,0,0.48);pointer-events:none;"></div>`
+            : '';
+        const rechtsImgHtml = isRechtsFoto
+            ? `<div style="position:absolute;left:56%;top:14%;width:39%;height:74%;display:flex;align-items:center;justify-content:center;pointer-events:none;"><img src="${slide.foto}" style="max-width:100%;max-height:100%;object-fit:contain;" alt="" /></div>`
+            : '';
 
         return `
-            <div class="${isMini ? '' : 'kerkapp-stream-anim'}" style="position:absolute;inset:0;overflow:hidden;user-select:none;font-family:'Inter',-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;">
+            <div class="${isMini ? '' : 'kerkapp-stream-anim'}" style="position:absolute;inset:0;${bgStyle}overflow:hidden;user-select:none;font-family:'Inter',-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;">
+                ${bgOverlay}
+                ${rechtsImgHtml}
                 <div style="${titleStyle}">
                     ${escapeHtml(titelTekst)}
                 </div>
                 <div class="${isMini ? '' : 'kerkapp-stream-text-anim'}" style="${textStyle}">
-                    ${formatteerMarkdownVoorHtml(tekst)}
+                    <div style="width:100%;text-align:${align};">${formatteerMarkdownVoorHtml(tekst)}</div>
                 </div>
             </div>
         `;

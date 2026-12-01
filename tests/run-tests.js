@@ -324,6 +324,15 @@ test('Tekstvak blijft voor zowel Beamer als Online/Livestream altijd vrij van he
     assert.ok(html.includes('window.getVeiligTekstVak'), 'window.getVeiligTekstVak helper ontbreekt');
     assert.ok(obsJs.includes('Kruis-veilige coördinaten voor Beamer'), 'Beamer kruis-veilige begrenzing ontbreekt in obs-regie.js');
     assert.ok(obsJs.includes('Kruis-veilige coördinaten voor Online/Stream'), 'Stream kruis-veilige begrenzing ontbreekt in obs-regie.js');
+    assert.ok(html.includes('Valt over het kruis!'), 'Live kruis-waarschuwing bij slepen ontbreekt');
+});
+
+test('Archief bewaart en herstelt welkomstdia, datum, Meelees-QR en Collecte-QR', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes('payload.meeleesQr ='), 'Meelees-QR opslag in archief ontbreekt');
+    assert.ok(html.includes('welkomstdia: {'), 'Welkomstdia-instellingen opslag in archief ontbreekt');
+    assert.ok(html.includes('const welkomData = data.welkomstdia'), 'Welkomstdia herstel uit archief ontbreekt');
+    assert.ok(html.includes('window.maakTikkieQRDataURL(qrLink, qrOms)'), 'Collecte-QR herstel uit archief ontbreekt');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
