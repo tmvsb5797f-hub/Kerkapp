@@ -8001,8 +8001,17 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 try { localStorage.setItem('meeleesAan', welkomData.toonMeeleesQr ? '1' : '0'); } catch (e) {}
             }
             _welkomstdiaHandmatigAangepast = true;
+            window._laatsteWelkomstdiaOpties = {
+                titel: typeof welkomData.titel === 'string' ? welkomData.titel : 'Welkom',
+                toonGemeente: welkomData.toonGemeente !== false,
+                gemeente: typeof welkomData.gemeente === 'string' ? welkomData.gemeente : '',
+                toonLiederen: welkomData.toonLiederen !== false,
+                zangLijst: Array.isArray(welkomData.zangLijst) ? welkomData.zangLijst : [],
+                toonMeeleesQr: typeof welkomData.toonMeeleesQr === 'boolean' ? welkomData.toonMeeleesQr : meeleesAan()
+            };
         } else {
             _welkomstdiaHandmatigAangepast = false;
+            window._laatsteWelkomstdiaOpties = null;
         }
 
         previewItemIdx = -1; // Toon direct de herstelde Welkomstdia met datum & QR-code
@@ -15698,7 +15707,8 @@ Antwoord UITSLUITEND in valide JSON:
             </div>`;
         }
 
-        const voorgangerFS = Math.max(8, Math.round(21 * scale));
+        const voorgangerBaseFS = voorganger.length > 22 ? 17 : (voorganger.length > 17 ? 19 : 21);
+        const voorgangerFS = Math.max(8, Math.round(voorgangerBaseFS * scale));
         const iconSize = Math.max(10, Math.round(26 * scale));
         if (voorganger) {
             html += `
@@ -15724,11 +15734,13 @@ Antwoord UITSLUITEND in valide JSON:
         }
 
         if (bijbelLijst.length > 0) {
-            const bijbelFS = Math.max(8, Math.round(19 * scale));
+            const bijbelStr = bijbelLijst.join(' & ');
+            const bijbelBaseFS = bijbelStr.length > 48 ? 16 : (bijbelStr.length > 36 ? 18 : 19);
+            const bijbelFS = Math.max(8, Math.round(bijbelBaseFS * scale));
             html += `
             <div class="absolute flex items-center gap-1.5 select-none pointer-events-none" style="left:5%;top:81.7%;width:${bijbelW};">
                 <img src="data:image/svg+xml;base64,${PPT_BASE64_BOEK}" style="width:${iconSize}px;height:${iconSize}px;flex-shrink:0;" alt="" />
-                <span class="text-white font-bold truncate" style="font-size:${bijbelFS}px;font-family:${font};">${escapeHtml(bijbelLijst.join(' & '))}</span>
+                <span class="text-white font-bold truncate" style="font-size:${bijbelFS}px;font-family:${font};">${escapeHtml(bijbelStr)}</span>
             </div>`;
         }
 
@@ -15928,7 +15940,10 @@ Antwoord UITSLUITEND in valide JSON:
             const qrSizeInch = item.qrSize || 3.5;
             const qrHInch = qrSizeInch * 1.185;
             const qrSizePct = (qrSizeInch / SLIDE_W * 100).toFixed(2);
-            const qrX = item.tekstX ?? ((SLIDE_W - qrSizeInch) / 2);
+            const defaultQrX = isLivestream()
+                ? Math.max(0.4, Math.min((SLIDE_W - qrSizeInch) / 2, (TEKST_KRUIS_MAX_RECHTS - qrSizeInch) / 2 + 0.2))
+                : ((SLIDE_W - qrSizeInch) / 2);
+            const qrX = item.tekstX ?? defaultQrX;
             const qrY = item.tekstY ?? (((SLIDE_H - qrHInch) / 2) + 0.3);
             const qrLeftPct = (qrX / SLIDE_W * 100).toFixed(2);
             const qrTopPct = (qrY / SLIDE_H * 100).toFixed(2);
@@ -17622,7 +17637,8 @@ function updateWelkomstdiaPreview() {
 
     // 3. Voorganger
     if (voorganger) {
-        const voorgangerFS = Math.max(8, Math.round(21 * scale));
+        const voorgangerBaseFS = voorganger.length > 22 ? 17 : (voorganger.length > 17 ? 19 : 21);
+        const voorgangerFS = Math.max(8, Math.round(voorgangerBaseFS * scale));
         const iconSize = Math.max(10, Math.round(28.8 * scale));
         html += `
         <div class="absolute flex items-center gap-1.5 select-none" style="left:${midLeft};top:15.5%;width:${midWidth};">
@@ -17644,12 +17660,14 @@ function updateWelkomstdiaPreview() {
 
     // 5. Schriftlezing
     if (bijbelLijst.length > 0) {
-        const bijbelFS = Math.max(8, Math.round(20 * scale));
+        const bijbelStr = bijbelLijst.join(' & ');
+        const bijbelBaseFS = bijbelStr.length > 48 ? 16 : (bijbelStr.length > 36 ? 18 : 20);
+        const bijbelFS = Math.max(8, Math.round(bijbelBaseFS * scale));
         const iconSize = Math.max(10, Math.round(28.8 * scale));
         html += `
         <div class="absolute flex items-center gap-1.5 select-none" style="left:5%;top:81.7%;width:${bijbelW};">
             <img src="data:image/svg+xml;base64,${PPT_BASE64_BOEK}" style="width:${iconSize}px;height:${iconSize}px;flex-shrink:0;" alt="" />
-            <span class="text-white font-bold truncate" style="font-size:${bijbelFS}px;font-family:${font};">${escapeHtml(bijbelLijst.join(' & '))}</span>
+            <span class="text-white font-bold truncate" style="font-size:${bijbelFS}px;font-family:${font};">${escapeHtml(bijbelStr)}</span>
         </div>`;
     }
 
@@ -17896,8 +17914,9 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
     }
 
     if (voorganger) {
+        const voorgangerFontPpt = voorganger.length > 22 ? 17 : (voorganger.length > 17 ? 19 : 21);
         welcomeSlide.addImage({ data: "data:image/svg+xml;base64," + base64Voorganger, x: midIconX, y: 0.88, w: 0.4, h: 0.4 });
-        welcomeSlide.addText(voorganger, { x: midTextX, y: 0.83, w: midTextW, h: 0.55, color: "FFFFFF", fontSize: 21, fontFace: pptFont, align: "left" });
+        welcomeSlide.addText(voorganger, { x: midTextX, y: 0.8, w: midTextW, h: 0.62, color: "FFFFFF", fontSize: voorgangerFontPpt, fontFace: pptFont, align: "left", valign: "middle" });
     }
 
     let zangLijst = [];
@@ -18237,7 +18256,7 @@ window.stuurLiturgieNaarMij = async function() {
             ? window.getWelkomstdiaBijbelLijst()
             : liturgieVolgorde.filter(item => item.type === "Schriftlezing").map(item => item.titel.replace(" (HSV)", ""));
 
-        const emailBericht = `Beste Sem,
+        const emailBericht = `Goedendag,
 
 Hierbij de complete liturgie en bijbehorende PowerPoint-presentatie voor de komende dienst:
 
@@ -18253,10 +18272,10 @@ ${bijbelLijst.length > 0 ? bijbelLijst.map(b => `• ${b}`).join('\n') : '(Geen 
 
 Aantal onderdelen in liturgie: ${liturgieVolgorde.length}
 
-De PowerPoint (.pptx) is als bijlage toegevoegd aan deze e-mail met het exacte Bethelkerk-formaat (Welkomstdia met iconen, liederen per vers verdeeld, HSV lezing en collecte QR).
+De PowerPoint (.pptx) is als bijlage toegevoegd aan deze e-mail in het 16:9 beamerformaat van ${gemeente} (welkomstdia met Meelees-QR, liederen per vers verdeeld, Schriftlezing en eventuele collecte-QR).
 
 Met vriendelijke groet,
-Kerkapp Beamer Systeem`;
+Liturgie Assistent Pro`;
 
         // 3. Converteer PowerPoint Blob naar Base64
         const pptxBase64 = await new Promise((resolve, reject) => {
@@ -18542,7 +18561,7 @@ window.verstuurExportFeedback = async function() {
                         <label for="welkomTitelInput" class="text-xs font-bold text-[#1D1D1F] dark:text-white">Titel van Welkomstdia</label>
                         <button type="button" onclick="document.getElementById('welkomTitelInput').value=''; updateWelkomstdiaPreview();" class="text-[11px] font-medium text-gray-400 hover:text-red-500 transition-colors cursor-pointer">Wissen</button>
                     </div>
-                    <input id="welkomTitelInput" type="text" value="Welkom" placeholder="Laat leeg voor geen titel..." oninput="updateWelkomstdiaPreview()" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3.5 py-2 text-sm focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all">
+                    <input id="welkomTitelInput" type="text" value="Welkom" placeholder="Laat leeg voor geen titel..." oninput="_welkomstdiaHandmatigAangepast = true; updateWelkomstdiaPreview()" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3.5 py-2 text-sm focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all">
                 </div>
 
                 <!-- Church Name Control -->
@@ -18554,7 +18573,7 @@ window.verstuurExportFeedback = async function() {
                             <span class="text-[11px] text-gray-500 dark:text-gray-300 font-medium">Tonen</span>
                         </label>
                     </div>
-                    <input id="welkomGemeenteInput" type="text" value="Bethelkerk Maassluis" placeholder="Laat leeg voor geen kerknaam..." oninput="updateWelkomstdiaPreview()" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3.5 py-2 text-sm focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all">
+                    <input id="welkomGemeenteInput" type="text" value="Bethelkerk Maassluis" placeholder="Laat leeg voor geen kerknaam..." oninput="_welkomstdiaHandmatigAangepast = true; updateWelkomstdiaPreview()" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3.5 py-2 text-sm focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all">
                 </div>
 
                 <!-- Songs Formatting Control -->
@@ -18577,7 +18596,7 @@ window.verstuurExportFeedback = async function() {
                     <!-- Editable Songs Textarea -->
                     <div class="flex flex-col gap-1">
                         <span class="text-[10px] text-gray-400 uppercase font-bold">Tekst op dia (één regel per lied):</span>
-                        <textarea id="welkomLiederenInput" rows="4" oninput="updateWelkomstdiaPreview(); wisPresetHighlight();" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl p-3 text-xs leading-relaxed focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all resize-none font-mono"></textarea>
+                        <textarea id="welkomLiederenInput" rows="4" oninput="_welkomstdiaHandmatigAangepast = true; updateWelkomstdiaPreview(); wisPresetHighlight();" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl p-3 text-xs leading-relaxed focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all resize-none font-mono"></textarea>
                     </div>
                 </div>
 

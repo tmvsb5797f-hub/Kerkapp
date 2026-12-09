@@ -345,5 +345,22 @@ test('PowerPoint & QR audit-fixes zijn aanwezig (margin 4, contain, archief-beho
     assert.ok(obsJs.includes('qrImgData: isDataImg ? item.tekst'), 'Live Beamer QR data-URL fix ontbreekt in obs-regie.js');
 });
 
+test('Preflight controleert lege Eigen Dia (type Vrij) en accepteert foto-dia', () => {
+    const leegRapport = preflightCheck.evalueerLiturgieRapport(
+        [{ type: 'Vrij', titel: 'Mededelingen', tekst: '   ' }],
+        '2026-12-20',
+        'Ds. J. van der Linden'
+    );
+    assert.strictEqual(leegRapport.heeftFouten, true, 'Lege Vrij-dia zonder tekst of foto moet een fout geven');
+    assert.ok(leegRapport.checks.some(c => c.categorie === 'vrij' && c.status === 'error'), 'Specifieke vrij-fout ontbreekt');
+
+    const fotoRapport = preflightCheck.evalueerLiturgieRapport(
+        [{ type: 'Vrij', titel: 'Kerstavond poster', tekst: '', foto: 'data:image/jpeg;base64,abc' }],
+        '2026-12-20',
+        'Ds. J. van der Linden'
+    );
+    assert.strictEqual(fotoRapport.checks.some(c => c.categorie === 'vrij' && c.status === 'error'), false, 'Vrij-dia met foto mag geen lege-dia fout geven');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

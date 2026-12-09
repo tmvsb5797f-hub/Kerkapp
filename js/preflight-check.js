@@ -163,6 +163,29 @@
             });
         }
 
+        // 5b. Eigen Dia's ('Vrij') zonder tekst én zonder foto
+        const legeVrijeDias = [];
+        items.forEach((it, idx) => {
+            if (!it || it.type !== 'Vrij') return;
+            const heeftTekst = Boolean((it.tekst && String(it.tekst).trim()) || (Array.isArray(it.slides) && it.slides.some(s => (s.tekst && String(s.tekst).trim()) || s.foto)));
+            const heeftFoto = Boolean(it.foto);
+            if (!heeftTekst && !heeftFoto) {
+                legeVrijeDias.push({ titel: it.titel || `Eigen dia #${idx + 1}`, index: idx });
+            }
+        });
+        if (legeVrijeDias.length > 0) {
+            foutenAantal++;
+            checks.push({
+                categorie: 'vrij',
+                status: 'error',
+                titel: 'Lege eigen dia zonder tekst of foto',
+                beschrijving: `${legeVrijeDias.map(x => x.titel).join(', ')} bevat geen tekst en geen foto. Voeg inhoud toe of verwijder de dia.`,
+                actieTekst: 'Eigen dia invullen',
+                actieType: 'bewerk_dia',
+                diaIndex: legeVrijeDias[0].index
+            });
+        }
+
         // 6. Week-Tikkie QR Collecte inspectie
         const qrItems = items.filter(it => it && it.type === 'QR');
         if (qrItems.length > 0) {
