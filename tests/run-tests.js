@@ -371,5 +371,46 @@ test('Pro-beamer uitlijning: vaste bovenmarge (top), 36pt standaard en consisten
     assert.ok(obsJs.includes("const vAlign = (slide.type === 'Vrij' && align === 'center') ? 'center' : 'flex-start';"), 'Live Beamer/Online top-uitlijning ontbreekt');
 });
 
+test('Dominee-portaal (dominee.html) heeft geldige HTML/JS en koppeling in index.html', () => {
+    const domHtml = fs.readFileSync(path.join(ROOT, 'dominee.html'), 'utf8');
+    const openDivs = (domHtml.match(/<div\b/gi) || []).length;
+    const closeDivs = (domHtml.match(/<\/div>/gi) || []).length;
+    assert.strictEqual(openDivs, closeDivs, `dominee.html <div> niet in balans (${openDivs} vs ${closeDivs})`);
+
+    const scriptMatch = domHtml.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(scriptMatch && scriptMatch[1], 'Inline script ontbreekt in dominee.html');
+    new Function(scriptMatch[1]);
+
+    const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(indexHtml.includes('id="domineeInboxModal"'), 'domineeInboxModal ontbreekt in index.html');
+    assert.ok(indexHtml.includes('window.laadDomineeLiturgieInApp'), 'laadDomineeLiturgieInApp ontbreekt in index.html');
+    assert.ok(indexHtml.includes('id="slimmeVersExtractieBanner"'), 'slimmeVersExtractieBanner ontbreekt in index.html');
+});
+
+test('extractVersNummersUitTitel en filterVerzenUitVolledigLied halen exact dominee-verzen uit heel lied', () => {
+    assert.deepStrictEqual(liederenEngine.extractVersNummersUitTitel('Weerklank Lied 214: 1, 3, 5'), [1, 3, 5]);
+    assert.deepStrictEqual(liederenEngine.extractVersNummersUitTitel('Psalm 84 vers 1-3 en 6'), [1, 2, 3, 6]);
+    assert.deepStrictEqual(liederenEngine.extractVersNummersUitTitel('Opwekking 710'), []);
+
+    const heelLied = [
+        '1. Eerste couplet regel een\nEerste couplet regel twee',
+        '2. Tweede couplet regel een\nTweede couplet regel twee',
+        '3. Derde couplet regel een\nDerde couplet regel twee',
+        '4. Vierde couplet regel een\nVierde couplet regel twee',
+        '5. Vijfde couplet regel een\nVijfde couplet regel twee'
+    ].join('\n\n');
+
+    const res = liederenEngine.filterVerzenUitVolledigLied(heelLied, [1, 3, 5]);
+    assert.strictEqual(res.alleBlokken.length, 5);
+    assert.deepStrictEqual(res.gevondenVerzen, [1, 3, 5]);
+    assert.deepStrictEqual(res.ontbrekendeVerzen, []);
+    assert.ok(res.gefilterdeTekst.includes('1. Eerste couplet'));
+    assert.ok(!res.gefilterdeTekst.includes('2. Tweede couplet'));
+    assert.ok(res.gefilterdeTekst.includes('3. Derde couplet'));
+    assert.ok(!res.gefilterdeTekst.includes('4. Vierde couplet'));
+    assert.ok(res.gefilterdeTekst.includes('5. Vijfde couplet'));
+    assert.ok(res.opgeschoondeVolledigeTekst.includes('2. Tweede couplet'), 'Volledige tekst voor database moet alle 5 coupletten bewaren');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

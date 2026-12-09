@@ -52,6 +52,127 @@
     }
 
     /**
+     * Extraheert gevraagde versnummers uit een liedtitel (bijv. "Psalm 84: 1, 3-5 en 7" -> [1, 3, 4, 5, 7]).
+     */
+    function extractVersNummersUitTitel(titel) {
+        if (!titel || typeof titel !== 'string') return [];
+        const t = titel.trim();
+        let deel = '';
+        const m1 = t.match(/(?:vers(?:en)?|vs\.?|couplet(?:ten)?)\s+([\d,\s\-–—en&]+)$/i);
+        if (m1) {
+            deel = m1[1];
+        } else {
+            const m2 = t.match(/:\s*([\d,\s\-–—en&]+)$/);
+            if (m2) deel = m2[1];
+            else {
+                const m3 = t.match(/\(([\d,\s\-–—en&]+)\)$/);
+                if (m3) deel = m3[1];
+            }
+        }
+        if (!deel) return [];
+        const schoon = deel.replace(/\ben\b|&/gi, ',');
+        const nummers = [];
+        schoon.split(',').forEach(part => {
+            const p = part.trim();
+            if (!p) return;
+            const range = p.match(/^(\d+)\s*[\-–—]\s*(\d+)$/);
+            if (range) {
+                const start = parseInt(range[1], 10);
+                const eind = parseInt(range[2], 10);
+                if (!isNaN(start) && !isNaN(eind) && eind >= start && (eind - start) <= 40) {
+                    for (let n = start; n <= eind; n++) {
+                        if (!nummers.includes(n)) nummers.push(n);
+                    }
+                }
+            } else {
+                const n = parseInt(p, 10);
+                if (!isNaN(n) && n > 0 && n < 200 && !nummers.includes(n)) {
+                    nummers.push(n);
+                }
+            }
+        });
+        return nummers;
+    }
+
+    /**
+     * Splitst een volledig geplakt lied in losse coupletten en filtert alleen de gevraagde versnummers eruit.
+     * Ondersteunt zowel witregel-gescheiden coupletten als genummerde coupletten (1., Vers 2, Couplet 3, los nummer op regel).
+     */
+    function filterVerzenUitVolledigLied(volledigeTekst, gevraagdeVerzen) {
+        if (!volledigeTekst || typeof volledigeTekst !== 'string') {
+            return {
+                opgeschoondeVolledigeTekst: '',
+                gefilterdeTekst: '',
+                alleBlokken: [],
+                gevondenVerzen: [],
+                ontbrekendeVerzen: Array.isArray(gevraagdeVerzen) ? [...gevraagdeVerzen] : []
+            };
+        }
+
+        let schoon = volledigeTekst.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+        // Zorg dat genummerde coupletten zonder dubbele witregel toch netjes gesplitst worden
+        schoon = schoon.replace(/([^\n])\n(?=(?:vers|couplet|vs\.?)\s*\d+\b|\d+\s*[.):]\s|\d+\s*$)/gim, '$1\n\n');
+        // Normaliseer kopjes zoals "Vers 1\nTekst" naar "1.\nTekst" of behoud losse blokken
+        let blokken = schoon.split(/\n[ \t]*\n+/).map(b => b.trim()).filter(Boolean);
+
+        // Als losse nummers als apart blok zijn geplakt ("1." gevolgd door de tekst in het volgende blok), voeg ze samen
+        const samengevoegd = [];
+        for (let i = 0; i < blokken.length; i++) {
+            const cur = blokken[i];
+            if (/^(?:(?:vers|couplet|vs\.?)\s*)?\d+\.?$/i.test(cur) && i + 1 < blokken.length) {
+                samengevoegd.push(`${cur}\n${blokken[i + 1]}`);
+                i++;
+            } else {
+                samengevoegd.push(cur);
+            }
+        }
+        blokken = samengevoegd;
+
+        const opgeschoondeVolledigeTekst = blokken.join('\n\n');
+        const gewenst = Array.isArray(gevraagdeVerzen)
+            ? gevraagdeVerzen.map(n => parseInt(n, 10)).filter(n => !isNaN(n) && n > 0)
+            : [];
+
+        if (gewenst.length === 0 || blokken.length === 0) {
+            return {
+                opgeschoondeVolledigeTekst,
+                gefilterdeTekst: opgeschoondeVolledigeTekst,
+                alleBlokken: blokken,
+                gevondenVerzen: blokken.map((_, idx) => idx + 1),
+                ontbrekendeVerzen: []
+            };
+        }
+
+        const gekozenBlokken = [];
+        const gevondenVerzen = [];
+        const ontbrekendeVerzen = [];
+
+        gewenst.forEach(vNr => {
+            const matchBlok = blokken.find(b => {
+                const firstL = b.split('\n')[0].trim();
+                return new RegExp(`^(?:(?:vers|couplet|vs\\.?)\\s*)?${vNr}(?:\\s*[.):]|\\s|$)`, 'i').test(firstL);
+            });
+            if (matchBlok) {
+                gekozenBlokken.push(matchBlok);
+                gevondenVerzen.push(vNr);
+            } else if (blokken[vNr - 1]) {
+                gekozenBlokken.push(blokken[vNr - 1]);
+                gevondenVerzen.push(vNr);
+            } else {
+                ontbrekendeVerzen.push(vNr);
+            }
+        });
+
+        return {
+            opgeschoondeVolledigeTekst,
+            gefilterdeTekst: gekozenBlokken.length > 0 ? gekozenBlokken.join('\n\n') : opgeschoondeVolledigeTekst,
+            alleBlokken: blokken,
+            gevondenVerzen,
+            ontbrekendeVerzen
+        };
+    }
+
+    /**
      * Haalt een schone basistitel uit een titel met eventuele vers-aanduiding.
      */
     function extractBasisTitel(titel) {
@@ -229,6 +350,8 @@
         getSchoneLiedSleutels,
         expandeerLiedAfkorting,
         extractBasisTitel,
+        extractVersNummersUitTitel,
+        filterVerzenUitVolledigLied,
         zoekLiedInDatabase,
         haalLiedTekstUitDatabase,
         haalLiedVerzenOp,

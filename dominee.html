@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#F5F5F7">
+    <title>Liturgie Indienen — Voorganger Portaal</title>
+    <link rel="icon" type="image/png" href="icon-192.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+    <script src="js/liederen-engine.js"></script>
+    <script src="js/liturgie-import.js"></script>
+    <style>
+        :root { color-scheme: light dark; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        .card-surface {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+        @media (prefers-color-scheme: dark) {
+            .card-surface {
+                background: rgba(28, 28, 30, 0.92);
+            }
+        }
+    </style>
+</head>
+<body class="bg-[#F5F5F7] dark:bg-[#000000] text-[#1D1D1F] dark:text-[#F5F5F7] min-h-screen">
+
+    <header class="sticky top-0 z-30 bg-white/80 dark:bg-[#1C1C1E]/85 backdrop-blur-xl border-b border-black/[0.06] dark:border-white/10">
+        <div class="max-w-3xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-2xl bg-[#007AFF]/12 text-[#007AFF] flex items-center justify-center text-lg shrink-0">📖</div>
+                <div class="min-w-0">
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">Liturgie Indienen</h1>
+                    <p class="text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 truncate">Direct doorsturen naar het beamerteam</p>
+                </div>
+            </div>
+            <a href="index.html" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/15 transition-colors shrink-0">
+                Beamer App ↗
+            </a>
+        </div>
+    </header>
+
+    <main class="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-20">
+
+        <!-- Succesmelding na verzenden -->
+        <div id="succesBanner" class="hidden rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/50 p-4 sm:p-5 flex items-start gap-3 shadow-xs">
+            <div class="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center font-bold shrink-0">✓</div>
+            <div class="flex-1 min-w-0">
+                <h2 class="text-sm sm:text-base font-bold text-emerald-950 dark:text-emerald-100">Liturgie is verstuurd naar het beamerteam!</h2>
+                <p id="succesBannerTekst" class="text-xs sm:text-sm text-emerald-800 dark:text-emerald-300 mt-0.5 leading-relaxed">Het beamerteam kan uw liturgie nu met één klik direct ophalen in de app.</p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <button type="button" onclick="resetFormulierVoorNieuweDienst()" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">
+                        + Nog een dienst invullen
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Foutmelding -->
+        <div id="foutBanner" class="hidden rounded-2xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/50 p-4 text-xs sm:text-sm text-red-800 dark:text-red-200 font-medium"></div>
+
+        <!-- Bewerk-indicator -->
+        <div id="bewerkBanner" class="hidden rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 px-4 py-3 flex items-center justify-between gap-3">
+            <span class="text-xs sm:text-sm font-semibold text-amber-900 dark:text-amber-200">✏️ U past een eerder ingediende liturgie aan.</span>
+            <button type="button" onclick="annuleerBewerken()" class="text-xs font-bold text-amber-800 dark:text-amber-300 hover:underline shrink-0">Annuleren</button>
+        </div>
+
+        <!-- Formulier kaart -->
+        <form id="domineeForm" onsubmit="verstuurDomineeLiturgie(event)" class="card-surface rounded-3xl border border-black/[0.06] dark:border-white/10 shadow-sm p-5 sm:p-7 space-y-5">
+
+            <!-- Stap 1: Dienstgegevens -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="gemeenteSelect" class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Gemeente</label>
+                    <select id="gemeenteSelect" onchange="wisselGemeenteSelectie()" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-semibold py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                        <option value="Bethelkerk Maassluis">Bethelkerk Maassluis</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="voorgangerInput" class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Voorganger</label>
+                    <input type="text" id="voorgangerInput" required placeholder="Bijv. Ds. J. van der Linden" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                </div>
+                <div>
+                    <label for="datumInput" class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Datum van de dienst</label>
+                    <input type="date" id="datumInput" required class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                </div>
+                <div>
+                    <label for="dienstMomentSelect" class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Dienstmoment</label>
+                    <select id="dienstMomentSelect" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                        <option value="Ochtenddienst">Ochtenddienst</option>
+                        <option value="Middagdienst">Middagdienst</option>
+                        <option value="Avonddienst">Avonddienst</option>
+                        <option value="Bijzondere dienst">Bijzondere dienst</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Stap 2: Orde van dienst / Liturgie invoer -->
+            <div class="space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label for="liturgieTekstInput" class="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Orde van dienst / Liturgie</label>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" onclick="voegSnelleRegelToe('lied')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/40 hover:bg-blue-100 transition-colors">
+                            + Lied
+                        </button>
+                        <button type="button" onclick="voegSnelleRegelToe('lezing')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/40 hover:bg-purple-100 transition-colors">
+                            + Schriftlezing
+                        </button>
+                    </div>
+                </div>
+
+                <textarea id="liturgieTekstInput" rows="9" required oninput="updateLiveHerkenning()" class="w-full rounded-2xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm sm:text-[15px] leading-relaxed p-3.5 sm:p-4 focus:border-[#007AFF] focus:ring-[#007AFF] resize-y" placeholder="Plak of typ hier uw liturgie (één onderdeel per regel), bijvoorbeeld:
+
+Psalm 84: 1, 2, 3
+Weerklank Lied 214: 1, 3, 5
+Schriftlezing: Mattheüs 5:1-16
+Psalm 119: 1, 4
+Opwekking 710: 1, 2"></textarea>
+
+                <p class="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
+                    Tip: U kunt uw liturgie gewoon uit Word, e-mail of WhatsApp plakken. Geef versnummers aan met een dubbele punt, zoals <code class="px-1 py-0.5 rounded bg-black/5 dark:bg-white/10">Psalm 84: 1, 3, 5</code> of <code class="px-1 py-0.5 rounded bg-black/5 dark:bg-white/10">Lw 214: 1-3</code>.
+                </p>
+            </div>
+
+            <!-- Live herkenning -->
+            <div id="liveHerkenningKaart" class="hidden rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-800/40 p-3.5 sm:p-4 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
+                        <span>✨</span>
+                        <span id="liveHerkenningTitel">Automatisch herkend voor de beamer</span>
+                    </span>
+                    <span id="liveHerkenningTeller" class="text-[11px] font-bold text-[#007AFF] bg-white dark:bg-[#2C2C2E] px-2 py-0.5 rounded-full border border-blue-200/60 dark:border-blue-800/40">0 items</span>
+                </div>
+                <div id="liveHerkenningLijst" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <!-- Optionele opmerking -->
+            <div>
+                <label for="opmerkingInput" class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Opmerking voor beamerteam (optioneel)</label>
+                <input type="text" id="opmerkingInput" placeholder="Bijv. Slotlied staande zingen, of extra mededeling voor de dienst" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+            </div>
+
+            <!-- Verzendknop -->
+            <div class="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <span class="text-[11px] text-gray-400 dark:text-gray-500">Wordt veilig opgeslagen in de cloud voor uw gemeente.</span>
+                <button type="submit" id="verstuurKnop" class="px-6 py-3 rounded-2xl text-sm font-bold text-white bg-[#007AFF] hover:bg-blue-600 active:scale-[0.98] transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer">
+                    <span id="verstuurKnopTekst">Verstuur naar beamerteam</span>
+                    <span>→</span>
+                </button>
+            </div>
+        </form>
+
+        <!-- Recent ingediende liturgieën voor deze gemeente -->
+        <section class="card-surface rounded-3xl border border-black/[0.06] dark:border-white/10 shadow-sm p-5 sm:p-6 space-y-3.5">
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm sm:text-base font-bold">Recent ingediend</h2>
+                    <p id="recentSubtitel" class="text-[11px] text-gray-500 dark:text-gray-400">Liturgieën die klaarstaan voor het beamerteam</p>
+                </div>
+                <button type="button" onclick="laadRecenteInzendingen()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/15 transition-colors cursor-pointer">
+                    ↻ Vernieuwen
+                </button>
+            </div>
+            <div id="recenteLijst" class="space-y-2.5">
+                <p class="text-xs text-gray-400 py-3 text-center">Laden...</p>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        'use strict';
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAf1Llfi2lQd55wSbj9f8rjr8GQbugt_fM",
+            authDomain: "liturgieassistent.firebaseapp.com",
+            projectId: "liturgieassistent",
+            storageBucket: "liturgieassistent.firebasestorage.app",
+            messagingSenderId: "690315405552",
+            appId: "1:690315405552:web:203b68a5a9d1834ab73a35"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        const STANDAARD_GEMEENTE = 'Bethelkerk Maassluis';
+        let bewerkDocId = null;
+        let laatsteHerkendeItems = [];
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function berekenEerstvolgendeZondagISO() {
+            const nu = new Date();
+            const dag = nu.getDay(); // 0 = zondag
+            const dagenTotZondag = dag === 0 ? 0 : (7 - dag);
+            nu.setDate(nu.getDate() + dagenTotZondag);
+            const y = nu.getFullYear();
+            const m = String(nu.getMonth() + 1).padStart(2, '0');
+            const d = String(nu.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function formatteerDatumNL(isoStr) {
+            if (!isoStr) return 'Onbekende datum';
+            const d = new Date(isoStr + 'T12:00:00');
+            if (isNaN(d.getTime())) return isoStr;
+            return d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+        }
+
+        function toonFout(msg) {
+            const el = document.getElementById('foutBanner');
+            if (!el) return;
+            if (!msg) {
+                el.classList.add('hidden');
+                el.textContent = '';
+            } else {
+                el.textContent = '⚠️ ' + msg;
+                el.classList.remove('hidden');
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        function bouwGestructureerdeItems(ruweTekst) {
+            if (!ruweTekst || !ruweTekst.trim()) return [];
+            const rawItems = (typeof window.parseLiturgieLokaal === 'function')
+                ? window.parseLiturgieLokaal(ruweTekst, {
+                    expandeerLiedAfkorting: window.expandeerLiedAfkorting,
+                    extractVersNummers: window.extractVersNummersUitTitel
+                })
+                : [];
+
+            return rawItems.map(it => {
+                if (it.type === 'Zang') {
+                    const volledigeTitel = (typeof window.expandeerLiedAfkorting === 'function')
+                        ? window.expandeerLiedAfkorting(it.titel || '')
+                        : (it.titel || '');
+                    const basisTitel = (typeof window.extractBasisTitel === 'function')
+                        ? window.extractBasisTitel(volledigeTitel)
+                        : volledigeTitel;
+                    const verzen = (Array.isArray(it.verzen) && it.verzen.length > 0)
+                        ? it.verzen
+                        : (typeof window.extractVersNummersUitTitel === 'function' ? window.extractVersNummersUitTitel(volledigeTitel) : []);
+                    const titelMetVerzen = verzen.length > 0 ? `${basisTitel}: ${verzen.join(', ')}` : basisTitel;
+                    return {
+                        type: 'Zang',
+                        titel: titelMetVerzen,
+                        basisTitel,
+                        verzen
+                    };
+                }
+                return {
+                    type: it.type || 'Schriftlezing',
+                    titel: (it.titel || '').trim()
+                };
+            }).filter(it => it.titel);
+        }
+
+        function updateLiveHerkenning() {
+            const tekst = document.getElementById('liturgieTekstInput')?.value || '';
+            const kaart = document.getElementById('liveHerkenningKaart');
+            const lijst = document.getElementById('liveHerkenningLijst');
+            const teller = document.getElementById('liveHerkenningTeller');
+            laatsteHerkendeItems = bouwGestructureerdeItems(tekst);
+
+            if (!kaart || !lijst || !teller) return;
+            if (laatsteHerkendeItems.length === 0) {
+                kaart.classList.add('hidden');
+                return;
+            }
+
+            kaart.classList.remove('hidden');
+            teller.textContent = `${laatsteHerkendeItems.length} ${laatsteHerkendeItems.length === 1 ? 'onderdeel' : 'onderdelen'}`;
+            lijst.innerHTML = laatsteHerkendeItems.map(it => {
+                if (it.type === 'Zang') {
+                    const vBadge = (it.verzen && it.verzen.length > 0)
+                        ? ` <span class="text-[#007AFF] dark:text-blue-300 font-bold">(${escapeHtml(it.verzen.join(', '))})</span>`
+                        : '';
+                    return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-white dark:bg-[#2C2C2E] border border-blue-200/70 dark:border-white/10 shadow-2xs">🎵 ${escapeHtml(it.basisTitel || it.titel)}${vBadge}</span>`;
+                }
+                return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-white dark:bg-[#2C2C2E] border border-purple-200/70 dark:border-white/10 shadow-2xs">📖 ${escapeHtml(it.titel)}</span>`;
+            }).join('');
+        }
+
+        function voegSnelleRegelToe(soort) {
+            const ta = document.getElementById('liturgieTekstInput');
+            if (!ta) return;
+            const voorbeeld = soort === 'lezing'
+                ? 'Schriftlezing: '
+                : 'Psalm  : 1, 2, 3';
+            const prefix = ta.value.trim() ? '\n' : '';
+            ta.value = ta.value.trimEnd() + prefix + voorbeeld;
+            ta.focus();
+            if (soort === 'lied') {
+                const pos = ta.value.lastIndexOf('Psalm ') + 6;
+                ta.setSelectionRange(pos, pos);
+            }
+            updateLiveHerkenning();
+        }
+
+        async function laadGemeenten() {
+            const sel = document.getElementById('gemeenteSelect');
+            if (!sel) return;
+            const urlParams = new URLSearchParams(window.location.search);
+            const urlGem = (urlParams.get('gemeente') || urlParams.get('kerk') || '').trim();
+            const opgeslagenGem = localStorage.getItem('dominee_laatste_gemeente') || localStorage.getItem('actieveGemeente') || STANDAARD_GEMEENTE;
+            const voorkeurGem = urlGem || opgeslagenGem || STANDAARD_GEMEENTE;
+
+            const namen = new Set([STANDAARD_GEMEENTE]);
+            if (voorkeurGem) namen.add(voorkeurGem);
+
+            try {
+                const snap = await db.collection('gemeenten').limit(50).get();
+                snap.forEach(doc => {
+                    const naam = (doc.data()?.naam || doc.id || '').trim();
+                    if (naam) namen.add(naam);
+                });
+            } catch (e) {}
+
+            sel.innerHTML = Array.from(namen).sort((a, b) => a.localeCompare(b, 'nl')).map(naam =>
+                `<option value="${escapeHtml(naam)}" ${naam === voorkeurGem ? 'selected' : ''}>${escapeHtml(naam)}</option>`
+            ).join('');
+            sel.value = voorkeurGem;
+        }
+
+        function wisselGemeenteSelectie() {
+            const gem = document.getElementById('gemeenteSelect')?.value || STANDAARD_GEMEENTE;
+            try { localStorage.setItem('dominee_laatste_gemeente', gem); } catch (e) {}
+            laadRecenteInzendingen();
+        }
+
+        async function verstuurDomineeLiturgie(e) {
+            e.preventDefault();
+            toonFout('');
+
+            const gemeente = (document.getElementById('gemeenteSelect')?.value || STANDAARD_GEMEENTE).trim();
+            const voorganger = (document.getElementById('voorgangerInput')?.value || '').trim();
+            const datum = (document.getElementById('datumInput')?.value || '').trim();
+            const dienstMoment = (document.getElementById('dienstMomentSelect')?.value || 'Ochtenddienst').trim();
+            const ruweTekst = (document.getElementById('liturgieTekstInput')?.value || '').trim();
+            const opmerking = (document.getElementById('opmerkingInput')?.value || '').trim();
+
+            if (!voorganger || !datum || !ruweTekst) {
+                toonFout('Vul alstublieft voorganger, datum en de liturgie in.');
+                return;
+            }
+
+            const items = bouwGestructureerdeItems(ruweTekst);
+            const knop = document.getElementById('verstuurKnop');
+            const knopTekst = document.getElementById('verstuurKnopTekst');
+            if (knop) knop.disabled = true;
+            if (knopTekst) knopTekst.textContent = 'Bezig met versturen...';
+
+            try {
+                try {
+                    localStorage.setItem('dominee_voorganger', voorganger);
+                    localStorage.setItem('dominee_laatste_gemeente', gemeente);
+                } catch (err) {}
+
+                const payload = {
+                    gemeente,
+                    voorganger,
+                    datum,
+                    dienstMoment,
+                    ruweTekst,
+                    items,
+                    opmerking,
+                    status: 'nieuw',
+                    bijgewerktOp: Date.now()
+                };
+
+                if (bewerkDocId) {
+                    await db.collection('dominee_liturgieen').doc(bewerkDocId).set(payload, { merge: true });
+                } else {
+                    payload.aangemaaktOp = Date.now();
+                    await db.collection('dominee_liturgieen').add(payload);
+                }
+
+                const banner = document.getElementById('succesBanner');
+                const bannerTekst = document.getElementById('succesBannerTekst');
+                if (bannerTekst) {
+                    bannerTekst.textContent = `${dienstMoment} op ${formatteerDatumNL(datum)} (${voorganger}) met ${items.length} herkende onderdelen staat nu direct klaar voor het beamerteam van ${gemeente}.`;
+                }
+                if (banner) {
+                    banner.classList.remove('hidden');
+                    banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+
+                annuleerBewerken(true);
+                await laadRecenteInzendingen();
+            } catch (err) {
+                console.error(err);
+                toonFout('Kon de liturgie niet opslaan in de cloud. Controleer uw internetverbinding en probeer het opnieuw.');
+            } finally {
+                if (knop) knop.disabled = false;
+                if (knopTekst) knopTekst.textContent = bewerkDocId ? 'Wijziging opslaan' : 'Verstuur naar beamerteam';
+            }
+        }
+
+        function resetFormulierVoorNieuweDienst() {
+            bewerkDocId = null;
+            document.getElementById('succesBanner')?.classList.add('hidden');
+            document.getElementById('bewerkBanner')?.classList.add('hidden');
+            document.getElementById('liturgieTekstInput').value = '';
+            document.getElementById('opmerkingInput').value = '';
+            document.getElementById('datumInput').value = berekenEerstvolgendeZondagISO();
+            document.getElementById('verstuurKnopTekst').textContent = 'Verstuur naar beamerteam';
+            updateLiveHerkenning();
+            document.getElementById('liturgieTekstInput').focus();
+        }
+
+        function annuleerBewerken(stil = false) {
+            bewerkDocId = null;
+            document.getElementById('bewerkBanner')?.classList.add('hidden');
+            document.getElementById('verstuurKnopTekst').textContent = 'Verstuur naar beamerteam';
+            if (!stil) {
+                document.getElementById('liturgieTekstInput').value = '';
+                document.getElementById('opmerkingInput').value = '';
+                updateLiveHerkenning();
+            }
+        }
+
+        window._recenteDocs = {};
+
+        function laadVoorBewerken(docId) {
+            const d = window._recenteDocs[docId];
+            if (!d) return;
+            bewerkDocId = docId;
+            document.getElementById('succesBanner')?.classList.add('hidden');
+            document.getElementById('bewerkBanner')?.classList.remove('hidden');
+            document.getElementById('voorgangerInput').value = d.voorganger || '';
+            document.getElementById('datumInput').value = d.datum || berekenEerstvolgendeZondagISO();
+            document.getElementById('dienstMomentSelect').value = d.dienstMoment || 'Ochtenddienst';
+            document.getElementById('liturgieTekstInput').value = d.ruweTekst || '';
+            document.getElementById('opmerkingInput').value = d.opmerking || '';
+            document.getElementById('verstuurKnopTekst').textContent = 'Wijziging opslaan';
+            updateLiveHerkenning();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function verwijderInzending(docId) {
+            if (!confirm('Weet u zeker dat u deze ingediende liturgie wilt verwijderen?')) return;
+            try {
+                await db.collection('dominee_liturgieen').doc(docId).delete();
+                if (bewerkDocId === docId) annuleerBewerken();
+                await laadRecenteInzendingen();
+            } catch (e) {
+                toonFout('Verwijderen is mislukt. Probeer het opnieuw.');
+            }
+        }
+
+        async function laadRecenteInzendingen() {
+            const lijst = document.getElementById('recenteLijst');
+            const sub = document.getElementById('recentSubtitel');
+            const gemeente = (document.getElementById('gemeenteSelect')?.value || STANDAARD_GEMEENTE).trim();
+            if (sub) sub.textContent = `Liturgieën voor ${gemeente}`;
+            if (!lijst) return;
+            lijst.innerHTML = '<p class="text-xs text-gray-400 py-3 text-center">Laden...</p>';
+
+            try {
+                const snap = await db.collection('dominee_liturgieen')
+                    .where('gemeente', '==', gemeente)
+                    .limit(15)
+                    .get();
+
+                const docs = [];
+                window._recenteDocs = {};
+                snap.forEach(doc => {
+                    const d = doc.data() || {};
+                    d._id = doc.id;
+                    window._recenteDocs[doc.id] = d;
+                    docs.push(d);
+                });
+
+                docs.sort((a, b) => (b.bijgewerktOp || b.aangemaaktOp || 0) - (a.bijgewerktOp || a.aangemaaktOp || 0));
+
+                if (docs.length === 0) {
+                    lijst.innerHTML = '<p class="text-xs text-gray-400 py-4 text-center">Nog geen liturgieën ingediend voor deze gemeente.</p>';
+                    return;
+                }
+
+                lijst.innerHTML = docs.map(d => {
+                    const aantal = Array.isArray(d.items) ? d.items.length : 0;
+                    const isIngeladen = d.status === 'ingeladen';
+                    const badge = isIngeladen
+                        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">✓ Ingeladen</span>'
+                        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 dark:bg-blue-950/60 text-[#007AFF] dark:text-blue-300">Klaar voor beamer</span>';
+                    return `
+                        <div class="rounded-2xl bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.05] dark:border-white/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-sm font-bold truncate">${escapeHtml(formatteerDatumNL(d.datum))}</span>
+                                    <span class="text-[11px] font-semibold text-gray-500 dark:text-gray-400">${escapeHtml(d.dienstMoment || '')}</span>
+                                    ${badge}
+                                </div>
+                                <div class="text-xs text-gray-600 dark:text-gray-300 mt-0.5 truncate">
+                                    ${escapeHtml(d.voorganger || 'Onbekende voorganger')} · ${aantal} ${aantal === 1 ? 'onderdeel' : 'onderdelen'}
+                                </div>
+                                ${d.opmerking ? `<div class="text-[11px] text-amber-700 dark:text-amber-300 mt-1 truncate">💬 ${escapeHtml(d.opmerking)}</div>` : ''}
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button type="button" onclick="laadVoorBewerken('${escapeHtml(d._id)}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-white/10 border border-gray-200 dark:border-white/10 hover:bg-gray-50 transition-colors cursor-pointer">
+                                    ✏️ Aanpassen
+                                </button>
+                                <button type="button" onclick="verwijderInzending('${escapeHtml(d._id)}')" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 transition-colors cursor-pointer" title="Verwijderen">
+                                    🗑️
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (e) {
+                console.error(e);
+                lijst.innerHTML = '<p class="text-xs text-red-500 py-3 text-center">Kon recente inzendingen niet ophalen.</p>';
+            }
+        }
+
+        // Initialisatie
+        (async function init() {
+            const datumInp = document.getElementById('datumInput');
+            if (datumInp && !datumInp.value) datumInp.value = berekenEerstvolgendeZondagISO();
+
+            const opgeslagenVoorganger = localStorage.getItem('dominee_voorganger');
+            const voorgangerInp = document.getElementById('voorgangerInput');
+            if (voorgangerInp && opgeslagenVoorganger) voorgangerInp.value = opgeslagenVoorganger;
+
+            await laadGemeenten();
+            await laadRecenteInzendingen();
+        })();
+    </script>
+</body>
+</html>
