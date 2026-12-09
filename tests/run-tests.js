@@ -335,5 +335,15 @@ test('Archief bewaart en herstelt welkomstdia, datum, Meelees-QR en Collecte-QR'
     assert.ok(html.includes('window.maakTikkieQRDataURL(qrLink, qrOms)'), 'Collecte-QR herstel uit archief ontbreekt');
 });
 
+test('PowerPoint & QR audit-fixes zijn aanwezig (margin 4, contain, archief-behoud, OBS QR-fix)', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const obsJs = fs.readFileSync(path.join(ROOT, 'js', 'obs-regie.js'), 'utf8');
+    assert.ok(html.includes('_welkomstdiaHandmatigAangepast'), 'Behoud van aangepaste welkomstdia ontbreekt');
+    assert.ok(html.includes('maakQRDataURL(gegenereerdeMeeleesUrl, 8, 4)'), 'Meelees-QR quiet zone margin=4 ontbreekt');
+    assert.ok(html.includes("sizing: { type: 'contain', w: qrS, h: qrH }"), 'Collecte-QR aspect-ratio contain ontbreekt');
+    assert.ok(html.includes('window._laatsteWelkomstdiaOpties'), 'Gemailde PPTX gebruikt welkomstdia-opties nog niet');
+    assert.ok(obsJs.includes('qrImgData: isDataImg ? item.tekst'), 'Live Beamer QR data-URL fix ontbreekt in obs-regie.js');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

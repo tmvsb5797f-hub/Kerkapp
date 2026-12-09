@@ -5872,6 +5872,13 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         const metaKey = `actieveMeeleesMeta_${slug}`;
         let docId = null;
 
+        // Als de dienstdatum is veranderd t.o.v. het huidige archief-ID: maak eerst een nieuw ID aan
+        // zodat de Meelees-QR in PowerPoint en het nieuwe archief-document altijd 100% synchroon lopen!
+        const opgArchiefDatum = localStorage.getItem('actiefArchiefDatum');
+        if (!forceerNieuw && actiefArchiefDocId && opgArchiefDatum && datum && opgArchiefDatum !== datum) {
+            forceerNieuw = true;
+        }
+
         // Als er geforceerd een nieuwe dienst wordt aangemaakt, of er is nog geen archief-ID:
         // Ken een uniek archief ID toe zodat eerdere PowerPoint QR-codes NOOIT overschreven worden!
         if (forceerNieuw) {
@@ -7993,6 +8000,9 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 if (hoofdMeeleesCb) hoofdMeeleesCb.checked = welkomData.toonMeeleesQr;
                 try { localStorage.setItem('meeleesAan', welkomData.toonMeeleesQr ? '1' : '0'); } catch (e) {}
             }
+            _welkomstdiaHandmatigAangepast = true;
+        } else {
+            _welkomstdiaHandmatigAangepast = false;
         }
 
         previewItemIdx = -1; // Toon direct de herstelde Welkomstdia met datum & QR-code
@@ -17472,26 +17482,36 @@ function wisPresetHighlight() {
     });
 }
 
+let _welkomstdiaHandmatigAangepast = false;
+window._laatsteWelkomstdiaOpties = null;
+
 function openWelkomstdiaModal() {
     const modal = document.getElementById('welkomstdiaModal');
     if (!modal) return;
 
     const titelInput = document.getElementById('welkomTitelInput');
-    if (titelInput) titelInput.value = "Welkom";
+    if (titelInput && !_welkomstdiaHandmatigAangepast && !titelInput.value.trim()) {
+        titelInput.value = "Welkom";
+    }
 
     const gemInput = document.getElementById('welkomGemeenteInput');
-    if (gemInput) gemInput.value = window.getActieveGemeente ? window.getActieveGemeente() : "Bethelkerk Maassluis";
+    if (gemInput && !_welkomstdiaHandmatigAangepast) {
+        gemInput.value = window.getActieveGemeente ? window.getActieveGemeente() : "Bethelkerk Maassluis";
+    }
 
     const gemToggle = document.getElementById('welkomToonGemeenteToggle');
-    if (gemToggle) gemToggle.checked = true;
+    if (gemToggle && !_welkomstdiaHandmatigAangepast) gemToggle.checked = true;
 
     const toonToggle = document.getElementById('welkomToonLiederenToggle');
-    if (toonToggle) toonToggle.checked = true;
+    if (toonToggle && !_welkomstdiaHandmatigAangepast) toonToggle.checked = true;
 
     const qrToggle = document.getElementById('welkomToonMeeleesQrToggle');
     if (qrToggle) qrToggle.checked = (typeof meeleesAan === 'function') ? meeleesAan() : true;
 
-    stelLiedPresetIn('afkorting');
+    const liedTa = document.getElementById('welkomLiederenInput');
+    if (!_welkomstdiaHandmatigAangepast || !liedTa || !liedTa.value.trim()) {
+        stelLiedPresetIn('afkorting');
+    }
 
     const badge = document.getElementById('welkomModusBadge');
     if (badge) {
@@ -17640,6 +17660,8 @@ window.syncWelkomMeeleesQrToggle = function(checked) {
 };
 
 function exporteerMetStandaardWelkomstdia() {
+    _welkomstdiaHandmatigAangepast = false;
+    window._laatsteWelkomstdiaOpties = null;
     sluitWelkomstdiaModal();
     window.maakPowerPoint({ 
         gebruikStandaard: true,
@@ -17660,15 +17682,19 @@ function exporteerMetAangepasteWelkomstdia() {
     const toonMeeleesQrEl = document.getElementById('welkomToonMeeleesQrToggle');
     const toonMeeleesQr = toonMeeleesQrEl ? toonMeeleesQrEl.checked : meeleesAan();
 
-    sluitWelkomstdiaModal();
-    window.maakPowerPoint({
+    _welkomstdiaHandmatigAangepast = true;
+    const opties = {
         titel: titel,
         toonGemeente: toonGemeente,
         gemeente: gemeente,
         toonLiederen: toonLiederen,
         zangLijst: zangLijst,
         toonMeeleesQr: toonMeeleesQr
-    });
+    };
+    window._laatsteWelkomstdiaOpties = opties;
+
+    sluitWelkomstdiaModal();
+    window.maakPowerPoint(opties);
 }
 
 // Window bindings
@@ -17814,9 +17840,16 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
     if (wilMeeleesQr) {
         try {
             gegenereerdeMeeleesUrl = await maakMeeleesLink();
-            meeleesQrData = maakQRDataURL(gegenereerdeMeeleesUrl, 8, 2);
+            meeleesQrData = maakQRDataURL(gegenereerdeMeeleesUrl, 8, 4);
         } catch (e) {
-            console.error("Meelees-QR maken mislukt:", e);
+            console.error("Meelees-QR maken mislukt (offline fallback):", e);
+            if (typeof getVoorbeeldOfActieveMeeleesUrl === 'function' && typeof maakQRDataURL === 'function') {
+                gegenereerdeMeeleesUrl = getVoorbeeldOfActieveMeeleesUrl();
+                meeleesQrData = maakQRDataURL(gegenereerdeMeeleesUrl, 8, 4);
+                if (window.toonToast) {
+                    window.toonToast("⚠️ Offline: Meelees-QR is wel geplaatst; open de app later met internet om de link te synchroniseren.", "warning");
+                }
+            }
         }
     }
     const heeftQr = Boolean(meeleesQrData);
@@ -17848,9 +17881,9 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
     }
 
     if (heeftQr) {
-        welcomeSlide.addImage({ data: meeleesQrData, x: 0.5, y: 2.55, w: 1.58, h: 1.58, rounding: false });
-        welcomeSlide.addText("Meekijken op\ntelefoon", { x: 2.2, y: 2.8, w: 1.85, h: 0.65, color: "FFFFFF", fontSize: 14.5, bold: true, fontFace: pptFont, align: "left", valign: "middle" });
-        welcomeSlide.addText("Scan met uw camera", { x: 2.2, y: 3.44, w: 1.85, h: 0.35, color: "CCCCCC", fontSize: 11.5, fontFace: pptFont, align: "left", valign: "top" });
+        welcomeSlide.addImage({ data: meeleesQrData, x: 0.5, y: 2.52, w: 1.62, h: 1.62, rounding: false });
+        welcomeSlide.addText("Meekijken op\ntelefoon", { x: 2.24, y: 2.74, w: 1.85, h: 0.68, color: "FFFFFF", fontSize: 15, bold: true, fontFace: pptFont, align: "left", valign: "middle" });
+        welcomeSlide.addText("Scan met uw camera", { x: 2.24, y: 3.44, w: 1.85, h: 0.36, color: "E5E5E5", fontSize: 13, fontFace: pptFont, align: "left", valign: "top" });
         if (gegenereerdeMeeleesUrl) toonDeelModal(gegenereerdeMeeleesUrl);
     }
 
@@ -17878,8 +17911,10 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
         ? window.getWelkomstdiaBijbelLijst()
         : liturgieVolgorde.filter(item => item.type === "Schriftlezing").map(item => item.titel.replace(" (HSV)", ""));
     if (bijbelLijst.length > 0) {
+        const bijbelTekstPpt = bijbelLijst.join(' & ');
+        const bijbelFontPpt = bijbelTekstPpt.length > 48 ? 16 : (bijbelTekstPpt.length > 36 ? 18 : 20);
         welcomeSlide.addImage({ data: "data:image/svg+xml;base64," + base64Boek, x: 0.5, y: 4.7, w: 0.4, h: 0.4 });
-        welcomeSlide.addText(bijbelLijst.join(' & '), { x: 1.1, y: 4.6, w: bijbelTextW, h: 0.6, color: "FFFFFF", fontSize: 20, fontFace: pptFont, bold: true, align: "left" });
+        welcomeSlide.addText(bijbelTekstPpt, { x: 1.1, y: 4.6, w: bijbelTextW, h: 0.6, color: "FFFFFF", fontSize: bijbelFontPpt, fontFace: pptFont, bold: true, align: "left", valign: "middle" });
     }
 
     // --- 4. LITURGIE DIA'S LUS ---
@@ -17917,9 +17952,12 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
             });
             const qrS = item.qrSize || 3.5;
             const qrH = qrS * 1.185;
-            const qrX = item.tekstX ?? ((SLIDE_W - qrS) / 2);
+            const defaultQrX = isLivestream()
+                ? Math.max(0.4, Math.min((SLIDE_W - qrS) / 2, (TEKST_KRUIS_MAX_RECHTS - qrS) / 2 + 0.2))
+                : ((SLIDE_W - qrS) / 2);
+            const qrX = item.tekstX ?? defaultQrX;
             const qrY = item.tekstY ?? (((SLIDE_H - qrH) / 2) + 0.3);
-            slide.addImage({ data: item.tekst, x: qrX, y: qrY, w: qrS, h: qrH });
+            slide.addImage({ data: item.tekst, x: qrX, y: qrY, w: qrS, h: qrH, sizing: { type: 'contain', w: qrS, h: qrH } });
             return;
         }
 
@@ -17929,8 +17967,8 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
         if ((!item.tekst || item.tekst.trim() === "") && !heeftVrijFoto) {
             let slide = pres.addSlide();
             slide.background = pptBg;
-            slide.addText(item.titel || "", { x: 0.6, y: 0.3, w: 8.8, h: 0.4, color: "BBBBBB", fontSize: 18, fontFace: pptFont, align: "left" });
-            slide.addText("⚠️ Tekst nog niet ingevuld", { x: 0.6, y: 2, w: 8.8, h: 1, color: "FF3B30", fontSize: 32, fontFace: pptFont, align: "center", bold: true });
+            slide.addText(item.titel || "", { x: TEKST_DEF_X, y: TITEL_Y, w: TEKST_DEF_W, h: 0.4, color: "BBBBBB", fontSize: 18, fontFace: pptFont, align: "left" });
+            slide.addText("⚠️ Tekst nog niet ingevuld", { x: TEKST_DEF_X, y: 2, w: TEKST_DEF_W, h: 1, color: "FF3B30", fontSize: 32, fontFace: pptFont, align: "center", bold: true });
             return;
         }
 
@@ -18075,7 +18113,11 @@ window.maakPowerPoint = async function(customOpties = null, forceExport = false,
 
     try {
         const pres = await window.bouwPowerPointPresentatie(customOpties);
-        await pres.writeFile("Liturgie_Presentatie.pptx");
+        const datumRaw = (document.getElementById('datumInput')?.value || '').trim();
+        const pptBestandsnaam = datumRaw
+            ? `Liturgie_${datumRaw.replace(/[^a-zA-Z0-9\-_]/g, '_')}.pptx`
+            : "Liturgie_Presentatie.pptx";
+        await pres.writeFile(pptBestandsnaam);
         window.toonToast("PowerPoint gereed & gearchiveerd!", "success");
         if (typeof window.slaLiturgieOp === 'function') {
             window.slaLiturgieOp(true);
@@ -18175,8 +18217,8 @@ window.stuurLiturgieNaarMij = async function() {
         const voorganger = document.getElementById('voorgangerInput')?.value?.trim() || "";
         const gemeente = (window.getActieveGemeente ? window.getActieveGemeente() : "Bethelkerk Maassluis");
 
-        // 1. Bouw de PowerPoint in het exacte Bethelkerk-formaat
-        const pres = await window.bouwPowerPointPresentatie();
+        // 1. Bouw de PowerPoint in het exacte Bethelkerk-formaat (inclusief eventuele Welkomstdia Studio aanpassingen)
+        const pres = await window.bouwPowerPointPresentatie(window._laatsteWelkomstdiaOpties || null);
         const pptxBlob = await pres.write({ outputType: 'blob' });
 
         const bestandsnaam = `Liturgie_${datum ? datum.replace(/[^a-zA-Z0-9\-_]/g, '_') : 'Dienst'}.pptx`;

@@ -119,12 +119,16 @@
             } else if (item.type === 'QR') {
                 const gem = (typeof window.getActieveGemeente === 'function') ? window.getActieveGemeente() : "Bethelkerk Maassluis";
                 const isBethel = gem.toLowerCase().includes('bethel') || gem.toLowerCase().includes('maassluis');
+                const isDataImg = typeof item.tekst === 'string' && item.tekst.startsWith('data:image/');
                 slides.push({
                     id: `item-${itemIdx}-qr`,
                     itemIndex: itemIdx,
                     type: 'QR',
                     titel: item.titel || `Collecte ${gem}`,
-                    qrData: item.tekst || (isBethel ? 'https://cgkmaassluis.nl/geven' : ''),
+                    qrImgData: isDataImg ? item.tekst : '',
+                    qrData: isDataImg ? (item.qrUrl || '') : (item.tekst || item.qrUrl || (isBethel ? 'https://cgkmaassluis.nl/geven' : '')),
+                    iban: isBethel ? 'NL69 ABNA 0501488154' : '',
+                    omschrijving: item.omschrijving || '',
                     regels: [
                         `Collecte ${gem}`,
                         ...(isBethel ? ['IBAN: NL69 ABNA 0501488154'] : []),
@@ -2455,15 +2459,19 @@ Van harte Gods zegen toegewenst!`;
     }
 
     function renderQrSlideHtml(slide, isMini = false, isStream = false) {
-        const qrImg = (typeof maakQRDataURL === 'function') ? maakQRDataURL(slide.qrData, 5, 2) : '';
+        const rawImg = (slide.qrImgData && slide.qrImgData.startsWith('data:image/'))
+            ? slide.qrImgData
+            : ((typeof slide.qrData === 'string' && slide.qrData.startsWith('data:image/')) ? slide.qrData : '');
+        const qrImg = rawImg || ((slide.qrData && typeof maakQRDataURL === 'function') ? maakQRDataURL(slide.qrData, 6, 4) : '');
         const tShadow = isStream ? 'text-shadow: 0 2px 10px rgba(0,0,0,0.95);' : '';
+        const ibanRegel = slide.iban || '';
 
         if (isMini) {
             return `
                 <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#ffffff;text-align:center;padding:8px;user-select:none;${tShadow}">
                     <div style="font-size:10px;font-weight:700;margin-bottom:3px;">${escapeHtml(slide.titel || 'Collecte')}</div>
                     <div style="background:#ffffff;padding:4px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.3);">
-                        <img src="${qrImg}" style="width:50px;height:50px;object-fit:contain;" alt="QR" />
+                        ${qrImg ? `<img src="${qrImg}" style="width:50px;height:50px;object-fit:contain;" alt="QR" />` : ''}
                     </div>
                     <div style="font-size:7.5px;color:rgba(255,255,255,0.85);margin-top:3px;">Scan om bij te dragen</div>
                 </div>
@@ -2472,11 +2480,11 @@ Van harte Gods zegen toegewenst!`;
 
         return `
             <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#ffffff;text-align:center;padding:30px;user-select:none;${tShadow}">
-                <div style="font-size:clamp(26px, 3.4vw, 50px);font-weight:800;letter-spacing:-0.01em;margin-bottom:16px;">${escapeHtml(slide.titel || 'Collecte Bethelkerk Maassluis')}</div>
-                <div style="background:#ffffff;padding:14px;border-radius:24px;box-shadow:0 12px 36px rgba(0,0,0,0.4);margin-bottom:16px;">
-                    <img src="${qrImg}" style="width:clamp(160px, 20vw, 300px);height:clamp(160px, 20vw, 300px);object-fit:contain;" alt="QR" />
+                <div style="font-size:clamp(26px, 3.4vw, 50px);font-weight:800;letter-spacing:-0.01em;margin-bottom:16px;">${escapeHtml(slide.titel || 'Collecte')}</div>
+                <div style="background:#ffffff;padding:${rawImg ? '8px' : '14px'};border-radius:24px;box-shadow:0 12px 36px rgba(0,0,0,0.4);margin-bottom:16px;">
+                    ${qrImg ? `<img src="${qrImg}" style="width:clamp(160px, 20vw, 300px);height:clamp(160px, 22vw, 340px);object-fit:contain;" alt="QR" />` : ''}
                 </div>
-                <div style="font-size:clamp(16px, 2.0vw, 30px);font-weight:700;color:#ffffff;margin-bottom:4px;">IBAN: NL69 ABNA 0501488154</div>
+                ${ibanRegel ? `<div style="font-size:clamp(16px, 2.0vw, 30px);font-weight:700;color:#ffffff;margin-bottom:4px;">IBAN: ${escapeHtml(ibanRegel)}</div>` : ''}
                 <div style="font-size:clamp(13px, 1.5vw, 22px);color:rgba(255,255,255,0.8);">Scan met uw camera of bankapp om bij te dragen</div>
             </div>
         `;
