@@ -2507,12 +2507,13 @@ Van harte Gods zegen toegewenst!`;
         const safeX = Math.max(0.2, Math.min(rawX, maxRechts - 2.0));
         const safeW = Math.max(2.0, Math.min(rawW, maxRechts - safeX));
         const tLeft = safeX / 10 * 100;
-        const tTop = (slide.tekstY ?? 0.9) / 5.625 * 100;
+        const tTop = (slide.tekstY ?? 1.05) / 5.625 * 100;
         const tWidth = safeW / 10 * 100;
-        const tHeight = (slide.tekstH ?? 4.4) / 5.625 * 100;
+        const tHeight = (slide.tekstH ?? 4.25) / 5.625 * 100;
         const titleLeft = tLeft;
         const titleTop = (0.3 / 5.625) * 100;
         const align = slide.align || 'left';
+        const vAlign = (slide.type === 'Vrij' && align === 'center') ? 'center' : 'flex-start';
         const isBold = !!slide.bold;
         const tekst = (slide.regels || []).join('\n');
         const titelTekst = slide.subtitel || slide.titel || slide.basisTitel || '';
@@ -2522,8 +2523,8 @@ Van harte Gods zegen toegewenst!`;
             : `position:absolute;left:${titleLeft}%;top:${titleTop}%;width:${tWidth}%;font-size:clamp(18px, 2.3vw, 42px);font-weight:700;color:#ffffff;opacity:0.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;`;
 
         const textStyle = isMini
-            ? `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;display:flex;align-items:center;font-size:11px;font-weight:${isBold ? '700' : '400'};line-height:1.26;text-align:${align};color:#ffffff;white-space:pre-line;`
-            : `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;display:flex;align-items:center;font-size:clamp(28px, ${(slide.fontSize || 38) * 0.115}vw, 76px);font-weight:${isBold ? '700' : '400'};line-height:1.28;text-align:${align};color:#ffffff;white-space:pre-line;`;
+            ? `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;display:flex;align-items:${vAlign};font-size:11px;font-weight:${isBold ? '700' : '400'};line-height:1.26;text-align:${align};color:#ffffff;white-space:pre-line;`
+            : `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;display:flex;align-items:${vAlign};font-size:clamp(28px, ${(slide.fontSize || 36) * 0.115}vw, 76px);font-weight:${isBold ? '700' : '400'};line-height:1.28;text-align:${align};color:#ffffff;white-space:pre-line;`;
 
         const bgStyle = (heeftFoto && !isRechtsFoto)
             ? `background:#000000 url('${slide.foto}') center/cover no-repeat;`
@@ -2634,12 +2635,13 @@ Van harte Gods zegen toegewenst!`;
         const safeStreamX = Math.max(0.2, Math.min(rawStreamX, maxStreamRechts - 2.0));
         const safeStreamW = Math.max(2.0, Math.min(rawStreamW, maxStreamRechts - safeStreamX));
         const tLeft = safeStreamX / 10 * 100;
-        const tTop = (slide.tekstY ?? 0.9) / 5.625 * 100;
+        const tTop = (slide.tekstY ?? 1.05) / 5.625 * 100;
         const tWidth = safeStreamW / 10 * 100;
-        const tHeight = (slide.tekstH ?? 4.4) / 5.625 * 100;
+        const tHeight = (slide.tekstH ?? 4.25) / 5.625 * 100;
         const titleLeft = tLeft;
         const titleTop = (0.3 / 5.625) * 100;
         const align = slide.align || 'left';
+        const vAlign = (slide.type === 'Vrij' && align === 'center') ? 'center' : 'flex-start';
         const isBold = !!slide.bold;
         const tekst = (slide.regels || []).join('\n');
         const titelTekst = slide.subtitel || slide.titel || slide.basisTitel || '';
@@ -2649,8 +2651,8 @@ Van harte Gods zegen toegewenst!`;
             : `position:absolute;left:${titleLeft}%;top:${titleTop}%;width:${tWidth}%;font-size:clamp(18px, 2.3vw, 42px);font-weight:700;color:#ffffff;opacity:0.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;text-shadow:0 2px 8px rgba(0,0,0,0.95), 0 0 3px rgba(0,0,0,0.95);`;
 
         const textStyle = isMini
-            ? `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;display:flex;align-items:center;font-size:11px;font-weight:${isBold ? '700' : '400'};line-height:1.26;text-align:${align};color:#ffffff;white-space:pre-line;text-shadow:0 1px 5px rgba(0,0,0,0.95);`
-            : `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;display:flex;align-items:center;font-size:clamp(28px, ${(slide.fontSize || 38) * 0.115}vw, 76px);font-weight:${isBold ? '700' : '400'};line-height:1.28;text-align:${align};color:#ffffff;white-space:pre-line;text-shadow:0 2px 10px rgba(0,0,0,0.95), 0 0 4px rgba(0,0,0,0.95);`;
+            ? `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;display:flex;align-items:${vAlign};font-size:11px;font-weight:${isBold ? '700' : '400'};line-height:1.26;text-align:${align};color:#ffffff;white-space:pre-line;text-shadow:0 1px 5px rgba(0,0,0,0.95);`
+            : `position:absolute;left:${tLeft}%;top:${tTop}%;width:${tWidth}%;height:${tHeight}%;display:flex;align-items:${vAlign};font-size:clamp(28px, ${(slide.fontSize || 36) * 0.115}vw, 76px);font-weight:${isBold ? '700' : '400'};line-height:1.28;text-align:${align};color:#ffffff;white-space:pre-line;text-shadow:0 2px 10px rgba(0,0,0,0.95), 0 0 4px rgba(0,0,0,0.95);`;
 
         const bgStyle = (heeftFoto && !isRechtsFoto)
             ? `background:rgba(0,0,0,0.2) url('${slide.foto}') center/cover no-repeat;`

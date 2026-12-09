@@ -2078,9 +2078,9 @@
             </select>
             <select id="fontSizeSelect" class="bg-white dark:bg-[#2C2C2E] border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 text-xs rounded-lg pl-2.5 pr-7 py-1.5 focus:ring-[#007AFF] focus:border-[#007AFF] outline-none shadow-xs cursor-pointer apple-select">
                 <option value="32">Grootte: 32 pt</option>
-                <option value="36">Grootte: 36 pt</option>
+                <option value="36" selected>Grootte: 36 pt</option>
                 <option value="38">Grootte: 38 pt</option>
-                <option value="40" selected>Grootte: 40 pt</option>
+                <option value="40">Grootte: 40 pt</option>
                 <option value="42">Grootte: 42 pt</option>
             </select>
             <select id="linesSelect" class="bg-white dark:bg-[#2C2C2E] border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 text-xs rounded-lg pl-2.5 pr-7 py-1.5 focus:ring-[#007AFF] focus:border-[#007AFF] outline-none shadow-xs cursor-pointer apple-select">
@@ -12850,7 +12850,7 @@ ${veiligeTekst}
         { id: "volgordeLijst", naam: "Liturgie volgordelijst", sectie: "Volgorde", beschrijving: "Hier verschijnen alle toegevoegde items. Sleep ze op volgorde, klik direct op de vers-knopjes [1] [2] [3] op de kaart, bewerk met het potloodje ✏️ of gebruik ↩️ Herstel (⌘Z)." },
         { id: "undoLiturgieBtn", naam: "Herstel / Undo knop (⌘Z)", sectie: "Volgorde", beschrijving: "Maakt de laatste wijziging (item verplaatst, gewijzigd, verwijderd of voorbeeld geladen) direct ongedaan." },
         { id: "previewVak", naam: "Slide preview", sectie: "Preview", beschrijving: "Dit zwarte 16:9 vak toont 1-op-1 hoe elke dia erop komt (incl. dia-titel zoals 'Psalm 23 : 1 (1/3)'). Dubbelklik op tekst om te verplaatsen of formaat te wijzigen." },
-        { id: "fontSizeSelect", naam: "Lettergrootte instelling", sectie: "Instellingen", beschrijving: "Hiermee kies je hoe groot de tekst wordt in de PowerPoint en op het 2e Scherm (standaard 40pt)." },
+        { id: "fontSizeSelect", naam: "Lettergrootte instelling", sectie: "Instellingen", beschrijving: "Hiermee kies je hoe groot de tekst wordt in de PowerPoint en op het 2e Scherm (standaard 36pt)." },
         { id: "linesSelect", naam: "Regels per dia instelling", sectie: "Instellingen", beschrijving: "Bepaalt hoeveel regels op één dia komen. 'Per Vers' splitst op witregels; bij 4/5/6/8 regels blijven couplet-grenzen netjes heel." }
     ];
 
@@ -14841,7 +14841,7 @@ Antwoord UITSLUITEND in valide JSON:
     // --- LIVE SLIDE PREVIEW ENGINE ---
     // =====================================================================
     const SLIDE_W = 10, SLIDE_H = 5.625;
-    const TEKST_DEF_X = 0.4, TEKST_DEF_Y = 0.9, TEKST_DEF_W = 6.5, TEKST_DEF_H = 4.4;
+    const TEKST_DEF_X = 0.4, TEKST_DEF_Y = 1.05, TEKST_DEF_W = 6.5, TEKST_DEF_H = 4.25;
     const TEKST_KRUIS_MAX_RECHTS = 6.9; // Kruis op achtergrond begint op ~7.25" (72.5%); houd tekst altijd links daarvan
     const TEKST_MIN_W = 2.0, TEKST_MIN_H = 1.2;
     const TITEL_X = 0.4, TITEL_Y = 0.3;
@@ -15265,7 +15265,7 @@ Antwoord UITSLUITEND in valide JSON:
     }
 
     function berekenSubSlidesVoorItem(item) {
-        const fSize = parseInt(document.getElementById('fontSizeSelect')?.value) || 40;
+        const fSize = parseInt(document.getElementById('fontSizeSelect')?.value) || 36;
         const splitMethod = document.getElementById('linesSelect')?.value || 'auto';
         if (!item.tekst || item.tekst.trim() === '' || item.type === 'Foto' || item.type === 'Leeg' || item.type === 'QR') {
             return [{ regels: [], fontSize: fSize }];
@@ -15920,7 +15920,7 @@ Antwoord UITSLUITEND in valide JSON:
 
         const item = liturgieVolgorde[previewItemIdx];
         if (canvas) canvas.onwheel = null;
-        const gewenstFS = parseInt(document.getElementById('fontSizeSelect').value) || 40;
+        const gewenstFS = parseInt(document.getElementById('fontSizeSelect').value) || 36;
 
         if (item.type === 'Foto') {
             preview.innerHTML = `<img src="${item.tekst}" class="w-full h-full object-contain"/>`;
@@ -16258,13 +16258,14 @@ Antwoord UITSLUITEND in valide JSON:
             ? `<div class="absolute flex items-center justify-center pointer-events-none" style="left:56%;top:14%;width:39%;height:74%;"><img src="${item.foto}" class="max-w-full max-h-full object-contain rounded" alt="" /></div>`
             : '';
 
+        const isVerticaalGecentreerd = (item.type === 'Vrij' && tekstAlign === 'center');
         preview.innerHTML = `
             ${vrijBgOverlay}
             ${vrijRechtsFotoHtml}
             <div id="slideTitleText" class="absolute text-white font-bold truncate pointer-events-none" style="left:${titleLeftPct}%;top:${titleTopPct}%;width:${tWidthPct}%;font-size:${titleFS}px;font-family:${font};opacity:0.7">
                 ${escapeHtml(slide.diaTitel || item.titel)}
             </div>
-            <div id="slideTextBox" class="absolute text-white flex items-center ${tekstAlign === 'left' ? 'justify-start' : (tekstAlign === 'right' ? 'justify-end' : 'justify-center')} transition-shadow select-none"
+            <div id="slideTextBox" class="absolute text-white flex ${isVerticaalGecentreerd ? 'items-center' : 'items-start'} ${tekstAlign === 'left' ? 'justify-start' : (tekstAlign === 'right' ? 'justify-end' : 'justify-center')} transition-shadow select-none"
                  style="left:${tLeftPct}%;top:${tTopPct}%;width:${tWidthPct}%;height:${tHeightPct}%;font-size:${previewFS}px;font-family:${font};font-weight:${isTekstBold ? 'bold' : 'normal'};line-height:${previewFS * 1.2}px;text-align:${tekstAlign};cursor:default;border:1px dashed transparent;border-radius:4px">
                 <div class="whitespace-pre-line w-full px-1" style="text-align:${tekstAlign}">${formatteerMarkdownVoorHtml(tekst)}</div>
                 <div class="resize-handle" data-handle="tl" style="position:absolute;top:-5px;left:-5px;width:10px;height:10px;background:#ffffff;border:2px solid #007AFF;border-radius:2px;cursor:nwse-resize;display:none;z-index:20;box-shadow:0 1px 3px rgba(0,0,0,0.3);box-sizing:border-box;"></div>
@@ -17844,7 +17845,7 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
     let pres = new PptxGenJS();
     pres.layout = 'LAYOUT_16x9';
 
-    const fSize = Math.min(42, Math.max(30, parseInt(document.getElementById('fontSizeSelect')?.value) || 40));
+    const fSize = Math.min(42, Math.max(30, parseInt(document.getElementById('fontSizeSelect')?.value) || 36));
     const splitMethod = document.getElementById('linesSelect')?.value || "vers";
     const pptFont = getFont();
     const pptBg = isLivestream() ? { data: LIVESTREAM_BG } : { color: "000000" };
@@ -18028,13 +18029,14 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
             }
 
             if (sub.regels.length > 0) {
+                const tekstValign = (item.type === 'Vrij' && tekstAlign === 'center') ? 'middle' : 'top';
                 const heeftVetOpmaak = sub.regels.some(r => /\*\*.*?\*\*|<b>.*?<\/b>/i.test(r));
                 if (heeftVetOpmaak) {
                     const runs = bouwPptxTextRuns(sub.regels, sub.fontSize, pptFont, isTekstBold);
                     slide.addText(runs, {
                         x: tx, y: ty, w: tw, h: th,
                         align: tekstAlign,
-                        valign: "middle",
+                        valign: tekstValign,
                         fontFace: pptFont, lineSpacing: sub.fontSize * 1.2
                     });
                 } else {
@@ -18043,7 +18045,7 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
                         color: "FFFFFF", fontSize: sub.fontSize,
                         bold: isTekstBold,
                         align: tekstAlign,
-                        valign: "middle",
+                        valign: tekstValign,
                         fontFace: pptFont, lineSpacing: sub.fontSize * 1.2
                     });
                 }

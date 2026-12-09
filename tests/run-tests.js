@@ -362,5 +362,14 @@ test('Preflight controleert lege Eigen Dia (type Vrij) en accepteert foto-dia', 
     assert.strictEqual(fotoRapport.checks.some(c => c.categorie === 'vrij' && c.status === 'error'), false, 'Vrij-dia met foto mag geen lege-dia fout geven');
 });
 
+test('Pro-beamer uitlijning: vaste bovenmarge (top), 36pt standaard en consistente Live Beamer/Online', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const obsJs = fs.readFileSync(path.join(ROOT, 'js', 'obs-regie.js'), 'utf8');
+    assert.ok(html.includes('TEKST_DEF_Y = 1.05'), 'Vaste bovenmarge TEKST_DEF_Y = 1.05 ontbreekt');
+    assert.ok(html.includes('<option value="36" selected>Grootte: 36 pt</option>'), '36pt standaard lettergrootte ontbreekt');
+    assert.ok(html.includes("const tekstValign = (item.type === 'Vrij' && tekstAlign === 'center') ? 'middle' : 'top';"), 'PowerPoint top-uitlijning voor liederen/lezingen ontbreekt');
+    assert.ok(obsJs.includes("const vAlign = (slide.type === 'Vrij' && align === 'center') ? 'center' : 'flex-start';"), 'Live Beamer/Online top-uitlijning ontbreekt');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);
