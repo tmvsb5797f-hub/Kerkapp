@@ -2535,8 +2535,9 @@ Van harte Gods zegen toegewenst!`;
             ? `<div style="position:absolute;left:56%;top:14%;width:39%;height:74%;display:flex;align-items:center;justify-content:center;pointer-events:none;"><img src="${slide.foto}" style="max-width:100%;max-height:100%;object-fit:contain;" alt="" /></div>`
             : '';
 
+        const beamerFont = (typeof window.getFont === 'function') ? window.getFont() : "'Segoe UI', Arial, sans-serif";
         return `
-            <div class="${isMini ? '' : 'kerkapp-beamer-anim'}" style="position:absolute;inset:0;${bgStyle}overflow:hidden;user-select:none;font-family:'Inter',-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;">
+            <div class="${isMini ? '' : 'kerkapp-beamer-anim'}" style="position:absolute;inset:0;${bgStyle}overflow:hidden;user-select:none;font-family:${beamerFont},sans-serif;">
                 ${bgOverlay}
                 ${rechtsImgHtml}
                 <div style="${titleStyle}">
@@ -2661,8 +2662,9 @@ Van harte Gods zegen toegewenst!`;
             ? `<div style="position:absolute;left:56%;top:14%;width:39%;height:74%;display:flex;align-items:center;justify-content:center;pointer-events:none;"><img src="${slide.foto}" style="max-width:100%;max-height:100%;object-fit:contain;" alt="" /></div>`
             : '';
 
+        const streamFont = (typeof window.getFont === 'function') ? window.getFont() : "'Segoe UI', Arial, sans-serif";
         return `
-            <div class="${isMini ? '' : 'kerkapp-stream-anim'}" style="position:absolute;inset:0;${bgStyle}overflow:hidden;user-select:none;font-family:'Inter',-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;">
+            <div class="${isMini ? '' : 'kerkapp-stream-anim'}" style="position:absolute;inset:0;${bgStyle}overflow:hidden;user-select:none;font-family:${streamFont},sans-serif;">
                 ${bgOverlay}
                 ${rechtsImgHtml}
                 <div style="${titleStyle}">

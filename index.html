@@ -15320,6 +15320,10 @@ Antwoord UITSLUITEND in valide JSON:
             let laatstGezienVers = hoofdstukMatch ? parseInt(hoofdstukMatch[2], 10) : null;
 
             const totaalDias = result.length;
+            if (totaalDias > 1) {
+                const gelijkeFS = Math.min(...result.map(sb => sb.fontSize || fSize));
+                result.forEach(sb => { sb.fontSize = gelijkeFS; });
+            }
             result.forEach((sb, diaIdx) => {
                 const bereik = detecteerVersBereikOpDia(sb.regels, laatstGezienVers);
                 if (bereik.laatste != null) laatstGezienVers = bereik.laatste;
@@ -15473,6 +15477,10 @@ Antwoord UITSLUITEND in valide JSON:
         // Punt 5 (ook voor Liederen!): Nummer alle sub-dia's pas nádat het totaal bekend is,
         // en toon zowel het versnummer (of versbereik op die dia) als de dia-voortgang (bijv. "Psalm 23 : 1 (1/5)")
         const totaalDias = result.length;
+        if (totaalDias > 1) {
+            const gelijkeLiedFS = Math.min(...result.map(sb => sb.fontSize || fSize));
+            result.forEach(sb => { sb.fontSize = gelijkeLiedFS; });
+        }
         result.forEach((sb, diaIdx) => {
             const tellerStr = totaalDias > 1 ? ` (${diaIdx + 1}/${totaalDias})` : '';
             if (item.type === "Zang") {
@@ -15930,7 +15938,7 @@ Antwoord UITSLUITEND in valide JSON:
             const titelLeftPct = (defX / SLIDE_W * 100).toFixed(2);
             const titelTopPct = (TITEL_Y / SLIDE_H * 100).toFixed(2);
             const titelW = (defW / SLIDE_W * 100).toFixed(2);
-            const fontFamily = (item.font || document.getElementById('fontSelect')?.value || 'Calibri') + ', sans-serif';
+            const fontFamily = (item.font || (typeof getFont === 'function' ? getFont() : 'Arial')) + ', sans-serif';
 
             preview.innerHTML = `
                 <div class="absolute font-bold tracking-wide select-none pointer-events-none" style="left:${titelLeftPct}%;top:${titelTopPct}%;width:${titelW}%;font-size:${18 * scale}px;font-family:${fontFamily};color:#AAAAAA;opacity:0.75">${escapeHtml(diaTitel)}</div>
@@ -17818,7 +17826,7 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
     let pres = new PptxGenJS();
     pres.layout = 'LAYOUT_16x9';
 
-    const fSize = Math.min(40, Math.max(30, parseInt(document.getElementById('fontSizeSelect')?.value) || 40));
+    const fSize = Math.min(42, Math.max(30, parseInt(document.getElementById('fontSizeSelect')?.value) || 40));
     const splitMethod = document.getElementById('linesSelect')?.value || "vers";
     const pptFont = getFont();
     const pptBg = isLivestream() ? { data: LIVESTREAM_BG } : { color: "000000" };
