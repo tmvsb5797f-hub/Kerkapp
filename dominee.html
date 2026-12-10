@@ -19,26 +19,26 @@
             -webkit-font-smoothing: antialiased;
         }
         .card-surface {
-            background: rgba(255, 255, 255, 0.92);
+            background: rgba(255, 255, 255, 0.94);
             backdrop-filter: blur(20px);
             -webkit-backdrop-filter: blur(20px);
         }
         @media (prefers-color-scheme: dark) {
             .card-surface {
-                background: rgba(28, 28, 30, 0.92);
+                background: rgba(28, 28, 30, 0.94);
             }
         }
     </style>
 </head>
 <body class="bg-[#F5F5F7] dark:bg-[#000000] text-[#1D1D1F] dark:text-[#F5F5F7] min-h-screen">
 
-    <header class="sticky top-0 z-30 bg-white/80 dark:bg-[#1C1C1E]/85 backdrop-blur-xl border-b border-black/[0.06] dark:border-white/10">
+    <header class="sticky top-0 z-30 bg-white/85 dark:bg-[#1C1C1E]/85 backdrop-blur-xl border-b border-black/[0.06] dark:border-white/10">
         <div class="max-w-3xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
                 <div class="w-9 h-9 rounded-2xl bg-[#007AFF]/12 text-[#007AFF] flex items-center justify-center text-lg shrink-0">📖</div>
                 <div class="min-w-0">
-                    <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">Liturgie Indienen</h1>
-                    <p class="text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 truncate">Direct doorsturen naar het beamerteam</p>
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">Liturgie &amp; Preek-dia's</h1>
+                    <p class="text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 truncate">Zet liederen, Bijbelteksten en preek-dia's op volgorde voor het beamerteam</p>
                 </div>
             </div>
             <a href="index.html" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/15 transition-colors shrink-0">
@@ -47,16 +47,16 @@
         </div>
     </header>
 
-    <main class="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-20">
+    <main class="max-w-3xl mx-auto px-4 sm:px-6 py-5 sm:py-7 space-y-5 pb-24">
 
-        <!-- Succesmelding na verzenden -->
+        <!-- Succesmelding -->
         <div id="succesBanner" class="hidden rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/50 p-4 sm:p-5 flex items-start gap-3 shadow-xs">
             <div class="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center font-bold shrink-0">✓</div>
             <div class="flex-1 min-w-0">
                 <h2 class="text-sm sm:text-base font-bold text-emerald-950 dark:text-emerald-100">Liturgie is verstuurd naar het beamerteam!</h2>
-                <p id="succesBannerTekst" class="text-xs sm:text-sm text-emerald-800 dark:text-emerald-300 mt-0.5 leading-relaxed">Het beamerteam kan uw liturgie nu met één klik direct ophalen in de app.</p>
+                <p id="succesBannerTekst" class="text-xs sm:text-sm text-emerald-800 dark:text-emerald-300 mt-0.5 leading-relaxed"></p>
                 <div class="mt-3 flex flex-wrap gap-2">
-                    <button type="button" onclick="resetFormulierVoorNieuweDienst()" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">
+                    <button type="button" onclick="resetFormulierVoorNieuweDienst()" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer">
                         + Nog een dienst invullen
                     </button>
                 </div>
@@ -69,95 +69,177 @@
         <!-- Bewerk-indicator -->
         <div id="bewerkBanner" class="hidden rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 px-4 py-3 flex items-center justify-between gap-3">
             <span class="text-xs sm:text-sm font-semibold text-amber-900 dark:text-amber-200">✏️ U past een eerder ingediende liturgie aan.</span>
-            <button type="button" onclick="annuleerBewerken()" class="text-xs font-bold text-amber-800 dark:text-amber-300 hover:underline shrink-0">Annuleren</button>
+            <button type="button" onclick="annuleerBewerken()" class="text-xs font-bold text-amber-800 dark:text-amber-300 hover:underline shrink-0 cursor-pointer">Annuleren</button>
         </div>
 
-        <!-- Formulier kaart -->
-        <form id="domineeForm" onsubmit="verstuurDomineeLiturgie(event)" class="card-surface rounded-3xl border border-black/[0.06] dark:border-white/10 shadow-sm p-5 sm:p-7 space-y-5">
+        <form id="domineeForm" onsubmit="verstuurDomineeLiturgie(event)" class="space-y-5">
 
-            <!-- Stap 1: Dienstgegevens -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                    <label for="gemeenteSelect" class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Gemeente</label>
-                    <select id="gemeenteSelect" onchange="wisselGemeenteSelectie()" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-semibold py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
-                        <option value="Bethelkerk Maassluis">Bethelkerk Maassluis</option>
-                    </select>
+            <!-- Kaart 1: Dienstgegevens -->
+            <section class="card-surface rounded-3xl border border-black/[0.06] dark:border-white/10 shadow-sm p-5 sm:p-6">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-3.5">1. Gegevens van de dienst</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                        <label for="gemeenteSelect" class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Gemeente</label>
+                        <select id="gemeenteSelect" onchange="wisselGemeenteSelectie()" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-semibold py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                            <option value="Bethelkerk Maassluis">Bethelkerk Maassluis</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="voorgangerInput" class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Voorganger</label>
+                        <input type="text" id="voorgangerInput" required placeholder="Bijv. Ds. J. van der Linden" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                    </div>
+                    <div>
+                        <label for="datumInput" class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Datum</label>
+                        <input type="date" id="datumInput" required class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                    </div>
+                    <div>
+                        <label for="dienstMomentSelect" class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Dienstmoment</label>
+                        <select id="dienstMomentSelect" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                            <option value="Ochtenddienst">Ochtenddienst</option>
+                            <option value="Middagdienst">Middagdienst</option>
+                            <option value="Avonddienst">Avonddienst</option>
+                            <option value="Bijzondere dienst">Bijzondere dienst</option>
+                        </select>
+                    </div>
                 </div>
-                <div>
-                    <label for="voorgangerInput" class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Voorganger</label>
-                    <input type="text" id="voorgangerInput" required placeholder="Bijv. Ds. J. van der Linden" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
-                </div>
-                <div>
-                    <label for="datumInput" class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Datum van de dienst</label>
-                    <input type="date" id="datumInput" required class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
-                </div>
-                <div>
-                    <label for="dienstMomentSelect" class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Dienstmoment</label>
-                    <select id="dienstMomentSelect" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
-                        <option value="Ochtenddienst">Ochtenddienst</option>
-                        <option value="Middagdienst">Middagdienst</option>
-                        <option value="Avonddienst">Avonddienst</option>
-                        <option value="Bijzondere dienst">Bijzondere dienst</option>
-                    </select>
-                </div>
-            </div>
+            </section>
 
-            <!-- Stap 2: Orde van dienst / Liturgie invoer -->
-            <div class="space-y-2.5">
+            <!-- Kaart 2: Onderdelen toevoegen -->
+            <section class="card-surface rounded-3xl border border-black/[0.06] dark:border-white/10 shadow-sm p-5 sm:p-6 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <label for="liturgieTekstInput" class="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Orde van dienst / Liturgie</label>
-                    <div class="flex flex-wrap gap-1.5">
-                        <button type="button" onclick="voegSnelleRegelToe('lied')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/40 hover:bg-blue-100 transition-colors">
-                            + Lied
-                        </button>
-                        <button type="button" onclick="voegSnelleRegelToe('lezing')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/40 hover:bg-purple-100 transition-colors">
-                            + Schriftlezing
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">2. Onderdeel toevoegen</h2>
+                    <button type="button" onclick="togglePlakPaneel()" class="text-xs font-semibold text-[#007AFF] hover:underline cursor-pointer">
+                        📋 Of plak complete liturgie uit Word/mail
+                    </button>
+                </div>
+
+                <!-- Uitklapbaar snel-plak paneel -->
+                <div id="plakPaneel" class="hidden rounded-2xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-800/40 p-3.5 space-y-2.5">
+                    <label for="snelPlakTekst" class="block text-xs font-bold text-purple-900 dark:text-purple-200">Plak hier uw liturgie (elk onderdeel op een nieuwe regel):</label>
+                    <textarea id="snelPlakTekst" rows="5" class="w-full rounded-xl border-purple-200 dark:border-white/15 bg-white dark:bg-[#2C2C2E] text-sm p-3 focus:border-[#007AFF] focus:ring-[#007AFF]" placeholder="Psalm 84: 1, 2, 3&#10;Weerklank Lied 214: 1, 3, 5&#10;Schriftlezing: Mattheüs 5:1-16&#10;Opwekking 710: 1, 2"></textarea>
+                    <div class="flex items-center justify-end gap-2">
+                        <button type="button" onclick="togglePlakPaneel(false)" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 bg-white dark:bg-white/10 border border-gray-200 dark:border-white/10 cursor-pointer">Sluiten</button>
+                        <button type="button" onclick="verwerkSnelPlak()" class="px-4 py-1.5 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-xs cursor-pointer">
+                            ✨ Zet om in volgorde-blokken
                         </button>
                     </div>
                 </div>
 
-                <textarea id="liturgieTekstInput" rows="9" required oninput="updateLiveHerkenning()" class="w-full rounded-2xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm sm:text-[15px] leading-relaxed p-3.5 sm:p-4 focus:border-[#007AFF] focus:ring-[#007AFF] resize-y" placeholder="Plak of typ hier uw liturgie (één onderdeel per regel), bijvoorbeeld:
-
-Psalm 84: 1, 2, 3
-Weerklank Lied 214: 1, 3, 5
-Schriftlezing: Mattheüs 5:1-16
-Psalm 119: 1, 4
-Opwekking 710: 1, 2"></textarea>
-
-                <p class="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
-                    Tip: U kunt uw liturgie gewoon uit Word, e-mail of WhatsApp plakken. Geef versnummers aan met een dubbele punt, zoals <code class="px-1 py-0.5 rounded bg-black/5 dark:bg-white/10">Psalm 84: 1, 3, 5</code> of <code class="px-1 py-0.5 rounded bg-black/5 dark:bg-white/10">Lw 214: 1-3</code>.
-                </p>
-            </div>
-
-            <!-- Live herkenning -->
-            <div id="liveHerkenningKaart" class="hidden rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-800/40 p-3.5 sm:p-4 space-y-2">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
-                        <span>✨</span>
-                        <span id="liveHerkenningTitel">Automatisch herkend voor de beamer</span>
-                    </span>
-                    <span id="liveHerkenningTeller" class="text-[11px] font-bold text-[#007AFF] bg-white dark:bg-[#2C2C2E] px-2 py-0.5 rounded-full border border-blue-200/60 dark:border-blue-800/40">0 items</span>
+                <!-- 3 duidelijke tabs: Lied / Bijbeltekst / Preek-dia -->
+                <div class="grid grid-cols-3 gap-1.5 bg-[#F5F5F7] dark:bg-[#2C2C2E] p-1 rounded-2xl">
+                    <button type="button" id="tabBtnLied" onclick="kiesInvoerTab('lied')" class="py-2 px-2 rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-[#1C1C1E] text-[#007AFF] shadow-xs transition-all cursor-pointer">
+                        🎵 Lied
+                    </button>
+                    <button type="button" id="tabBtnBijbel" onclick="kiesInvoerTab('bijbel')" class="py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 transition-all cursor-pointer">
+                        📖 Bijbeltekst
+                    </button>
+                    <button type="button" id="tabBtnPreek" onclick="kiesInvoerTab('preek')" class="py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 transition-all cursor-pointer">
+                        📝 Preek-dia
+                    </button>
                 </div>
-                <div id="liveHerkenningLijst" class="flex flex-wrap gap-1.5"></div>
-            </div>
 
-            <!-- Optionele opmerking -->
-            <div>
-                <label for="opmerkingInput" class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Opmerking voor beamerteam (optioneel)</label>
-                <input type="text" id="opmerkingInput" placeholder="Bijv. Slotlied staande zingen, of extra mededeling voor de dienst" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
-            </div>
+                <!-- Tab 1: Lied toevoegen -->
+                <div id="invoerTabLied" class="space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                            <label for="liedBundelSelect" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Bundel</label>
+                            <select id="liedBundelSelect" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2 px-2.5 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                                <option value="Psalm">Psalm (1773 / OB)</option>
+                                <option value="Weerklank Lied">Weerklank Lied</option>
+                                <option value="Weerklank Psalm">Weerklank Psalm</option>
+                                <option value="DNP Psalm">DNP Psalm</option>
+                                <option value="Opwekking">Opwekking</option>
+                                <option value="Op Toonhoogte">Op Toonhoogte</option>
+                                <option value="Liedboek">Liedboek</option>
+                                <option value="Hemelhoog">Hemelhoog</option>
+                                <option value="Joh. de Heer">Joh. de Heer</option>
+                                <option value="">Anders (zelf typen)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="liedNummerInput" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Nummer of titel</label>
+                            <input type="text" id="liedNummerInput" placeholder="Bijv. 84 of 214" onkeydown="if(event.key==='Enter'){event.preventDefault();voegLiedToe();}" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm py-2 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                        </div>
+                        <div>
+                            <label for="liedVerzenInput" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Verzen (optioneel)</label>
+                            <input type="text" id="liedVerzenInput" placeholder="Bijv. 1, 3, 5 of 1-3" onkeydown="if(event.key==='Enter'){event.preventDefault();voegLiedToe();}" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm py-2 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                        </div>
+                    </div>
+                    <button type="button" onclick="voegLiedToe()" class="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#007AFF] hover:bg-blue-600 active:scale-95 transition-all shadow-xs cursor-pointer">
+                        + Lied op volgorde zetten
+                    </button>
+                </div>
 
-            <!-- Verzendknop -->
-            <div class="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                <span class="text-[11px] text-gray-400 dark:text-gray-500">Wordt veilig opgeslagen in de cloud voor uw gemeente.</span>
-                <button type="submit" id="verstuurKnop" class="px-6 py-3 rounded-2xl text-sm font-bold text-white bg-[#007AFF] hover:bg-blue-600 active:scale-[0.98] transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer">
-                    <span id="verstuurKnopTekst">Verstuur naar beamerteam</span>
-                    <span>→</span>
-                </button>
-            </div>
+                <!-- Tab 2: Bijbeltekst (Schriftlezing of Preek-tekst) -->
+                <div id="invoerTabBijbel" class="hidden space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div class="sm:col-span-2">
+                            <label for="bijbelRefInput" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Bijbelgedeelte</label>
+                            <input type="text" id="bijbelRefInput" placeholder="Bijv. Mattheüs 5:1-16 of Romeinen 8:28" onkeydown="if(event.key==='Enter'){event.preventDefault();voegBijbelToe();}" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm py-2 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                        </div>
+                        <div>
+                            <label for="bijbelRolSelect" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Soort dia</label>
+                            <select id="bijbelRolSelect" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2 px-2.5 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                                <option value="schriftlezing">Schriftlezing (ook op welkomstdia)</option>
+                                <option value="preektekst">Bijbeltekst bij de preek</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="button" onclick="voegBijbelToe()" class="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 active:scale-95 transition-all shadow-xs cursor-pointer">
+                        + Bijbeltekst op volgorde zetten
+                    </button>
+                </div>
+
+                <!-- Tab 3: Preek-dia (eigen tekst/citaat/thema/punten voor bij de preek) -->
+                <div id="invoerTabPreek" class="hidden space-y-3">
+                    <div>
+                        <label for="preekTitelInput" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Kopje van de dia (optioneel)</label>
+                        <input type="text" id="preekTitelInput" placeholder="Bijv. Thema van de preek, Punt 1, of Citaat" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm py-2 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                    </div>
+                    <div>
+                        <label for="preekTekstInput" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Tekst op de beamer-dia</label>
+                        <textarea id="preekTekstInput" rows="3" placeholder="Typ hier de tekst, stelling, preekpunten of eigen vertaling voor op de beamer..." class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm p-3 focus:border-[#007AFF] focus:ring-[#007AFF]"></textarea>
+                    </div>
+                    <button type="button" onclick="voegPreekDiaToe()" class="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition-all shadow-xs cursor-pointer">
+                        + Preek-dia op volgorde zetten
+                    </button>
+                </div>
+            </section>
+
+            <!-- Kaart 3: Orde van dienst (volgorde aanpassen) -->
+            <section class="card-surface rounded-3xl border border-black/[0.06] dark:border-white/10 shadow-sm p-5 sm:p-6 space-y-3.5">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">3. Volgorde van de dienst</h2>
+                        <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">Gebruik ↑ en ↓ om alles exact op de juiste volgorde te zetten</p>
+                    </div>
+                    <span id="itemsTellerBadge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] dark:text-blue-300">0 onderdelen</span>
+                </div>
+
+                <div id="volgordeLijst" class="space-y-2">
+                    <div class="rounded-2xl border border-dashed border-gray-300 dark:border-white/15 p-6 text-center text-xs text-gray-400">
+                        Voeg hierboven uw liederen, Bijbelteksten en preek-dia's toe — ze verschijnen hier direct in volgorde.
+                    </div>
+                </div>
+
+                <!-- Optionele opmerking -->
+                <div class="pt-2">
+                    <label for="opmerkingInput" class="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Opmerking voor beamerteam (optioneel)</label>
+                    <input type="text" id="opmerkingInput" placeholder="Bijv. Slotlied staande zingen, of na punt 2 even zwarte dia" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm py-2.5 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                </div>
+
+                <!-- Verzendknop -->
+                <div class="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-gray-100 dark:border-white/10">
+                    <span class="text-[11px] text-gray-400 dark:text-gray-500">Het beamerteam laadt deze exacte volgorde met 1 klik in.</span>
+                    <button type="submit" id="verstuurKnop" class="px-6 py-3 rounded-2xl text-sm font-bold text-white bg-[#007AFF] hover:bg-blue-600 active:scale-[0.98] transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer">
+                        <span id="verstuurKnopTekst">Verstuur naar beamerteam</span>
+                        <span>→</span>
+                    </button>
+                </div>
+            </section>
         </form>
 
-        <!-- Recent ingediende liturgieën voor deze gemeente -->
+        <!-- Recent ingediende liturgieën -->
         <section class="card-surface rounded-3xl border border-black/[0.06] dark:border-white/10 shadow-sm p-5 sm:p-6 space-y-3.5">
             <div class="flex items-center justify-between gap-2">
                 <div>
@@ -191,7 +273,8 @@ Opwekking 710: 1, 2"></textarea>
 
         const STANDAARD_GEMEENTE = 'Bethelkerk Maassluis';
         let bewerkDocId = null;
-        let laatsteHerkendeItems = [];
+        let domineeItems = [];
+        window._recenteDocs = {};
 
         function escapeHtml(str) {
             return String(str || '')
@@ -204,13 +287,10 @@ Opwekking 710: 1, 2"></textarea>
 
         function berekenEerstvolgendeZondagISO() {
             const nu = new Date();
-            const dag = nu.getDay(); // 0 = zondag
+            const dag = nu.getDay();
             const dagenTotZondag = dag === 0 ? 0 : (7 - dag);
             nu.setDate(nu.getDate() + dagenTotZondag);
-            const y = nu.getFullYear();
-            const m = String(nu.getMonth() + 1).padStart(2, '0');
-            const d = String(nu.getDate()).padStart(2, '0');
-            return `${y}-${m}-${d}`;
+            return `${nu.getFullYear()}-${String(nu.getMonth() + 1).padStart(2, '0')}-${String(nu.getDate()).padStart(2, '0')}`;
         }
 
         function formatteerDatumNL(isoStr) {
@@ -233,81 +313,189 @@ Opwekking 710: 1, 2"></textarea>
             }
         }
 
-        function bouwGestructureerdeItems(ruweTekst) {
-            if (!ruweTekst || !ruweTekst.trim()) return [];
-            const rawItems = (typeof window.parseLiturgieLokaal === 'function')
-                ? window.parseLiturgieLokaal(ruweTekst, {
+        function kiesInvoerTab(tab) {
+            const tabs = { lied: 'invoerTabLied', bijbel: 'invoerTabBijbel', preek: 'invoerTabPreek' };
+            const btns = { lied: 'tabBtnLied', bijbel: 'tabBtnBijbel', preek: 'tabBtnPreek' };
+            Object.keys(tabs).forEach(k => {
+                document.getElementById(tabs[k])?.classList.toggle('hidden', k !== tab);
+                const btn = document.getElementById(btns[k]);
+                if (btn) {
+                    const actief = k === tab;
+                    btn.className = actief
+                        ? 'py-2 px-2 rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-[#1C1C1E] text-[#007AFF] shadow-xs transition-all cursor-pointer'
+                        : 'py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 transition-all cursor-pointer';
+                }
+            });
+        }
+
+        function togglePlakPaneel(force) {
+            const el = document.getElementById('plakPaneel');
+            if (!el) return;
+            if (typeof force === 'boolean') el.classList.toggle('hidden', !force);
+            else el.classList.toggle('hidden');
+            if (!el.classList.contains('hidden')) {
+                document.getElementById('snelPlakTekst')?.focus();
+            }
+        }
+
+        function voegLiedToe() {
+            toonFout('');
+            const bundel = (document.getElementById('liedBundelSelect')?.value || '').trim();
+            const nrRaw = (document.getElementById('liedNummerInput')?.value || '').trim();
+            const verzenRaw = (document.getElementById('liedVerzenInput')?.value || '').trim();
+            if (!nrRaw) {
+                toonFout('Vul een liednummer of titel in.');
+                return;
+            }
+            const ruweBasis = bundel && !nrRaw.toLowerCase().startsWith(bundel.toLowerCase())
+                ? `${bundel} ${nrRaw}`
+                : nrRaw;
+            const geexpandeerd = (typeof window.expandeerLiedAfkorting === 'function')
+                ? window.expandeerLiedAfkorting(ruweBasis)
+                : ruweBasis;
+            const basisTitel = (typeof window.extractBasisTitel === 'function')
+                ? window.extractBasisTitel(geexpandeerd)
+                : geexpandeerd;
+
+            const verzenInputMetDubbelePunt = verzenRaw ? `${basisTitel}: ${verzenRaw}` : geexpandeerd;
+            const verzen = (typeof window.extractVersNummersUitTitel === 'function')
+                ? window.extractVersNummersUitTitel(verzenInputMetDubbelePunt)
+                : [];
+            const titel = verzen.length > 0 ? `${basisTitel}: ${verzen.join(', ')}` : basisTitel;
+
+            domineeItems.push({ type: 'Zang', titel, basisTitel, verzen });
+            document.getElementById('liedNummerInput').value = '';
+            document.getElementById('liedVerzenInput').value = '';
+            document.getElementById('liedNummerInput').focus();
+            tekenVolgordeLijst();
+        }
+
+        function voegBijbelToe() {
+            toonFout('');
+            const ref = (document.getElementById('bijbelRefInput')?.value || '').trim();
+            const rol = document.getElementById('bijbelRolSelect')?.value || 'schriftlezing';
+            if (!ref) {
+                toonFout('Vul een Bijbelgedeelte in (bijv. Mattheüs 5:1-16).');
+                return;
+            }
+            domineeItems.push({
+                type: 'Schriftlezing',
+                titel: ref,
+                isPreekTekst: rol === 'preektekst'
+            });
+            document.getElementById('bijbelRefInput').value = '';
+            document.getElementById('bijbelRefInput').focus();
+            tekenVolgordeLijst();
+        }
+
+        function voegPreekDiaToe() {
+            toonFout('');
+            const titel = (document.getElementById('preekTitelInput')?.value || '').trim() || 'Preek-dia';
+            const tekst = (document.getElementById('preekTekstInput')?.value || '').trim();
+            if (!tekst) {
+                toonFout('Typ de tekst die op de preek-dia moet komen.');
+                return;
+            }
+            domineeItems.push({
+                type: 'Vrij',
+                titel,
+                tekst
+            });
+            document.getElementById('preekTitelInput').value = '';
+            document.getElementById('preekTekstInput').value = '';
+            document.getElementById('preekTitelInput').focus();
+            tekenVolgordeLijst();
+        }
+
+        function verwerkSnelPlak() {
+            const raw = (document.getElementById('snelPlakTekst')?.value || '').trim();
+            if (!raw) return;
+            const parsed = (typeof window.parseLiturgieLokaal === 'function')
+                ? window.parseLiturgieLokaal(raw, {
                     expandeerLiedAfkorting: window.expandeerLiedAfkorting,
                     extractVersNummers: window.extractVersNummersUitTitel
                 })
                 : [];
-
-            return rawItems.map(it => {
+            parsed.forEach(it => {
                 if (it.type === 'Zang') {
-                    const volledigeTitel = (typeof window.expandeerLiedAfkorting === 'function')
-                        ? window.expandeerLiedAfkorting(it.titel || '')
-                        : (it.titel || '');
-                    const basisTitel = (typeof window.extractBasisTitel === 'function')
-                        ? window.extractBasisTitel(volledigeTitel)
-                        : volledigeTitel;
+                    const volle = (typeof window.expandeerLiedAfkorting === 'function') ? window.expandeerLiedAfkorting(it.titel || '') : (it.titel || '');
+                    const basisTitel = (typeof window.extractBasisTitel === 'function') ? window.extractBasisTitel(volle) : volle;
                     const verzen = (Array.isArray(it.verzen) && it.verzen.length > 0)
                         ? it.verzen
-                        : (typeof window.extractVersNummersUitTitel === 'function' ? window.extractVersNummersUitTitel(volledigeTitel) : []);
-                    const titelMetVerzen = verzen.length > 0 ? `${basisTitel}: ${verzen.join(', ')}` : basisTitel;
-                    return {
-                        type: 'Zang',
-                        titel: titelMetVerzen,
-                        basisTitel,
-                        verzen
-                    };
+                        : ((typeof window.extractVersNummersUitTitel === 'function') ? window.extractVersNummersUitTitel(volle) : []);
+                    const titel = verzen.length > 0 ? `${basisTitel}: ${verzen.join(', ')}` : basisTitel;
+                    domineeItems.push({ type: 'Zang', titel, basisTitel, verzen });
+                } else if (it.titel) {
+                    domineeItems.push({ type: 'Schriftlezing', titel: it.titel.trim(), isPreekTekst: false });
                 }
-                return {
-                    type: it.type || 'Schriftlezing',
-                    titel: (it.titel || '').trim()
-                };
-            }).filter(it => it.titel);
+            });
+            document.getElementById('snelPlakTekst').value = '';
+            togglePlakPaneel(false);
+            tekenVolgordeLijst();
         }
 
-        function updateLiveHerkenning() {
-            const tekst = document.getElementById('liturgieTekstInput')?.value || '';
-            const kaart = document.getElementById('liveHerkenningKaart');
-            const lijst = document.getElementById('liveHerkenningLijst');
-            const teller = document.getElementById('liveHerkenningTeller');
-            laatsteHerkendeItems = bouwGestructureerdeItems(tekst);
+        function verplaatsItem(idx, richting) {
+            const doel = idx + richting;
+            if (doel < 0 || doel >= domineeItems.length) return;
+            const tmp = domineeItems[idx];
+            domineeItems[idx] = domineeItems[doel];
+            domineeItems[doel] = tmp;
+            tekenVolgordeLijst();
+        }
 
-            if (!kaart || !lijst || !teller) return;
-            if (laatsteHerkendeItems.length === 0) {
-                kaart.classList.add('hidden');
+        function verwijderItem(idx) {
+            domineeItems.splice(idx, 1);
+            tekenVolgordeLijst();
+        }
+
+        function tekenVolgordeLijst() {
+            const lijst = document.getElementById('volgordeLijst');
+            const badge = document.getElementById('itemsTellerBadge');
+            if (badge) {
+                badge.textContent = `${domineeItems.length} ${domineeItems.length === 1 ? 'onderdeel' : 'onderdelen'}`;
+            }
+            if (!lijst) return;
+            if (domineeItems.length === 0) {
+                lijst.innerHTML = `<div class="rounded-2xl border border-dashed border-gray-300 dark:border-white/15 p-6 text-center text-xs text-gray-400">Voeg hierboven uw liederen, Bijbelteksten en preek-dia's toe — ze verschijnen hier direct in volgorde.</div>`;
                 return;
             }
 
-            kaart.classList.remove('hidden');
-            teller.textContent = `${laatsteHerkendeItems.length} ${laatsteHerkendeItems.length === 1 ? 'onderdeel' : 'onderdelen'}`;
-            lijst.innerHTML = laatsteHerkendeItems.map(it => {
-                if (it.type === 'Zang') {
-                    const vBadge = (it.verzen && it.verzen.length > 0)
-                        ? ` <span class="text-[#007AFF] dark:text-blue-300 font-bold">(${escapeHtml(it.verzen.join(', '))})</span>`
-                        : '';
-                    return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-white dark:bg-[#2C2C2E] border border-blue-200/70 dark:border-white/10 shadow-2xs">🎵 ${escapeHtml(it.basisTitel || it.titel)}${vBadge}</span>`;
-                }
-                return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-white dark:bg-[#2C2C2E] border border-purple-200/70 dark:border-white/10 shadow-2xs">📖 ${escapeHtml(it.titel)}</span>`;
-            }).join('');
-        }
+            lijst.innerHTML = domineeItems.map((it, idx) => {
+                const isEerste = idx === 0;
+                const isLaatste = idx === domineeItems.length - 1;
+                let icoon = '🎵';
+                let typeLabel = 'Lied';
+                let chipKleur = 'bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] dark:text-blue-300';
+                let subRegel = '';
 
-        function voegSnelleRegelToe(soort) {
-            const ta = document.getElementById('liturgieTekstInput');
-            if (!ta) return;
-            const voorbeeld = soort === 'lezing'
-                ? 'Schriftlezing: '
-                : 'Psalm  : 1, 2, 3';
-            const prefix = ta.value.trim() ? '\n' : '';
-            ta.value = ta.value.trimEnd() + prefix + voorbeeld;
-            ta.focus();
-            if (soort === 'lied') {
-                const pos = ta.value.lastIndexOf('Psalm ') + 6;
-                ta.setSelectionRange(pos, pos);
-            }
-            updateLiveHerkenning();
+                if (it.type === 'Schriftlezing') {
+                    icoon = '📖';
+                    typeLabel = it.isPreekTekst ? 'Bijbeltekst bij preek' : 'Schriftlezing';
+                    chipKleur = 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300';
+                } else if (it.type === 'Vrij') {
+                    icoon = '📝';
+                    typeLabel = 'Preek-dia';
+                    chipKleur = 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300';
+                    subRegel = it.tekst ? `<p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-2 whitespace-pre-line">${escapeHtml(it.tekst)}</p>` : '';
+                } else if (it.verzen && it.verzen.length > 0) {
+                    subRegel = `<p class="text-[11px] text-[#007AFF] dark:text-blue-300 font-semibold mt-0.5">Verzen: ${escapeHtml(it.verzen.join(', '))}</p>`;
+                }
+
+                return `
+                    <div class="rounded-2xl bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.05] dark:border-white/10 p-3 flex items-center gap-2.5">
+                        <div class="flex flex-col gap-0.5 shrink-0">
+                            <button type="button" onclick="verplaatsItem(${idx}, -1)" ${isEerste ? 'disabled' : ''} class="w-7 h-6 rounded-md bg-white dark:bg-white/10 text-gray-600 dark:text-gray-300 hover:text-[#007AFF] flex items-center justify-center text-xs font-bold cursor-pointer ${isEerste ? 'opacity-25 pointer-events-none' : ''}" title="Omhoog">↑</button>
+                            <button type="button" onclick="verplaatsItem(${idx}, 1)" ${isLaatste ? 'disabled' : ''} class="w-7 h-6 rounded-md bg-white dark:bg-white/10 text-gray-600 dark:text-gray-300 hover:text-[#007AFF] flex items-center justify-center text-xs font-bold cursor-pointer ${isLaatste ? 'opacity-25 pointer-events-none' : ''}" title="Omlaag">↓</button>
+                        </div>
+                        <div class="w-6 text-center text-xs font-bold text-gray-400 shrink-0">${idx + 1}.</div>
+                        <div class="flex-1 min-w-0">
+                            <span class="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold ${chipKleur}">${icoon} ${escapeHtml(typeLabel)}</span>
+                            <div class="text-sm font-bold text-[#1D1D1F] dark:text-white truncate mt-0.5">${escapeHtml(it.titel)}</div>
+                            ${subRegel}
+                        </div>
+                        <button type="button" onclick="verwijderItem(${idx})" class="w-8 h-8 rounded-xl text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center justify-center transition-colors shrink-0 cursor-pointer" title="Verwijderen">✕</button>
+                    </div>`;
+            }).join('');
         }
 
         async function laadGemeenten() {
@@ -349,15 +537,17 @@ Opwekking 710: 1, 2"></textarea>
             const voorganger = (document.getElementById('voorgangerInput')?.value || '').trim();
             const datum = (document.getElementById('datumInput')?.value || '').trim();
             const dienstMoment = (document.getElementById('dienstMomentSelect')?.value || 'Ochtenddienst').trim();
-            const ruweTekst = (document.getElementById('liturgieTekstInput')?.value || '').trim();
             const opmerking = (document.getElementById('opmerkingInput')?.value || '').trim();
 
-            if (!voorganger || !datum || !ruweTekst) {
-                toonFout('Vul alstublieft voorganger, datum en de liturgie in.');
+            if (!voorganger || !datum) {
+                toonFout('Vul alstublieft uw naam en de datum van de dienst in.');
+                return;
+            }
+            if (domineeItems.length === 0) {
+                toonFout('Voeg minimaal één lied, Bijbeltekst of preek-dia toe aan de volgorde.');
                 return;
             }
 
-            const items = bouwGestructureerdeItems(ruweTekst);
             const knop = document.getElementById('verstuurKnop');
             const knopTekst = document.getElementById('verstuurKnopTekst');
             if (knop) knop.disabled = true;
@@ -369,13 +559,14 @@ Opwekking 710: 1, 2"></textarea>
                     localStorage.setItem('dominee_laatste_gemeente', gemeente);
                 } catch (err) {}
 
+                const ruweTekst = domineeItems.map(it => it.type === 'Vrij' ? `${it.titel}: ${it.tekst}` : it.titel).join('\n');
                 const payload = {
                     gemeente,
                     voorganger,
                     datum,
                     dienstMoment,
                     ruweTekst,
-                    items,
+                    items: domineeItems,
                     opmerking,
                     status: 'nieuw',
                     bijgewerktOp: Date.now()
@@ -391,7 +582,7 @@ Opwekking 710: 1, 2"></textarea>
                 const banner = document.getElementById('succesBanner');
                 const bannerTekst = document.getElementById('succesBannerTekst');
                 if (bannerTekst) {
-                    bannerTekst.textContent = `${dienstMoment} op ${formatteerDatumNL(datum)} (${voorganger}) met ${items.length} herkende onderdelen staat nu direct klaar voor het beamerteam van ${gemeente}.`;
+                    bannerTekst.textContent = `${dienstMoment} op ${formatteerDatumNL(datum)} (${voorganger}) met ${domineeItems.length} onderdelen op volgorde staat nu direct klaar voor het beamerteam van ${gemeente}.`;
                 }
                 if (banner) {
                     banner.classList.remove('hidden');
@@ -411,14 +602,13 @@ Opwekking 710: 1, 2"></textarea>
 
         function resetFormulierVoorNieuweDienst() {
             bewerkDocId = null;
+            domineeItems = [];
             document.getElementById('succesBanner')?.classList.add('hidden');
             document.getElementById('bewerkBanner')?.classList.add('hidden');
-            document.getElementById('liturgieTekstInput').value = '';
             document.getElementById('opmerkingInput').value = '';
             document.getElementById('datumInput').value = berekenEerstvolgendeZondagISO();
             document.getElementById('verstuurKnopTekst').textContent = 'Verstuur naar beamerteam';
-            updateLiveHerkenning();
-            document.getElementById('liturgieTekstInput').focus();
+            tekenVolgordeLijst();
         }
 
         function annuleerBewerken(stil = false) {
@@ -426,13 +616,11 @@ Opwekking 710: 1, 2"></textarea>
             document.getElementById('bewerkBanner')?.classList.add('hidden');
             document.getElementById('verstuurKnopTekst').textContent = 'Verstuur naar beamerteam';
             if (!stil) {
-                document.getElementById('liturgieTekstInput').value = '';
+                domineeItems = [];
                 document.getElementById('opmerkingInput').value = '';
-                updateLiveHerkenning();
+                tekenVolgordeLijst();
             }
         }
-
-        window._recenteDocs = {};
 
         function laadVoorBewerken(docId) {
             const d = window._recenteDocs[docId];
@@ -443,10 +631,10 @@ Opwekking 710: 1, 2"></textarea>
             document.getElementById('voorgangerInput').value = d.voorganger || '';
             document.getElementById('datumInput').value = d.datum || berekenEerstvolgendeZondagISO();
             document.getElementById('dienstMomentSelect').value = d.dienstMoment || 'Ochtenddienst';
-            document.getElementById('liturgieTekstInput').value = d.ruweTekst || '';
             document.getElementById('opmerkingInput').value = d.opmerking || '';
+            domineeItems = Array.isArray(d.items) ? d.items.map(x => ({ ...x })) : [];
             document.getElementById('verstuurKnopTekst').textContent = 'Wijziging opslaan';
-            updateLiveHerkenning();
+            tekenVolgordeLijst();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
@@ -527,7 +715,6 @@ Opwekking 710: 1, 2"></textarea>
             }
         }
 
-        // Initialisatie
         (async function init() {
             const datumInp = document.getElementById('datumInput');
             if (datumInp && !datumInp.value) datumInp.value = berekenEerstvolgendeZondagISO();
@@ -536,6 +723,7 @@ Opwekking 710: 1, 2"></textarea>
             const voorgangerInp = document.getElementById('voorgangerInput');
             if (voorgangerInp && opgeslagenVoorganger) voorgangerInp.value = opgeslagenVoorganger;
 
+            tekenVolgordeLijst();
             await laadGemeenten();
             await laadRecenteInzendingen();
         })();

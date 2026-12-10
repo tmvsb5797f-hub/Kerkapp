@@ -2025,18 +2025,30 @@
             </div>
             <button type="button" onclick="window.sluitDomineeInboxModal()" class="w-8 h-8 rounded-full bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/15 flex items-center justify-center text-gray-500 dark:text-gray-300 cursor-pointer shrink-0">✕</button>
         </div>
-        <div class="px-4 sm:px-5 py-3 bg-amber-50/70 dark:bg-amber-950/30 border-b border-amber-200/60 dark:border-amber-800/40 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
-            <span class="text-[11px] sm:text-xs text-amber-900 dark:text-amber-200 font-medium">Deel deze link met de dominee om de liturgie klaar te zetten:</span>
-            <div class="flex items-center gap-1.5">
-                <button type="button" onclick="window.kopieerDomineeLink()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-[#007AFF] hover:bg-blue-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer">
-                    🔗 Kopieer link
-                </button>
-                <a id="domineeOpenPaginaLink" href="dominee.html" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-white dark:bg-[#2C2C2E] text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-white/10 hover:bg-gray-50 transition-all">
-                    Open ↗
-                </a>
-                <button type="button" onclick="window.laadDomineeLiturgieen()" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white dark:bg-[#2C2C2E] text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-white/10 hover:bg-gray-50 transition-all cursor-pointer" title="Vernieuwen">
-                    ↻
-                </button>
+        <div class="px-4 sm:px-5 py-3 bg-amber-50/70 dark:bg-amber-950/30 border-b border-amber-200/60 dark:border-amber-800/40 space-y-2.5 flex-shrink-0">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[11px] sm:text-xs text-amber-900 dark:text-amber-200 font-medium">Deel deze link of QR-code met de dominee:</span>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="window.kopieerDomineeLink()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-[#007AFF] hover:bg-blue-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer">
+                        🔗 Kopieer link
+                    </button>
+                    <button type="button" onclick="window.toggleDomineeQrCode()" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-white dark:bg-[#2C2C2E] text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-white/10 hover:bg-gray-50 transition-all cursor-pointer">
+                        📱 QR-code
+                    </button>
+                    <a id="domineeOpenPaginaLink" href="dominee.html" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-white dark:bg-[#2C2C2E] text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-white/10 hover:bg-gray-50 transition-all">
+                        Open ↗
+                    </a>
+                    <button type="button" onclick="window.laadDomineeLiturgieen()" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white dark:bg-[#2C2C2E] text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-white/10 hover:bg-gray-50 transition-all cursor-pointer" title="Vernieuwen">
+                        ↻
+                    </button>
+                </div>
+            </div>
+            <div id="domineeQrVak" class="hidden rounded-2xl bg-white dark:bg-[#2C2C2E] border border-amber-200/70 dark:border-white/10 p-3 flex items-center gap-3.5">
+                <img id="domineeQrImg" src="" alt="QR-code voor dominee-pagina" class="w-24 h-24 rounded-xl bg-white p-1 border border-gray-200 shrink-0"/>
+                <div class="min-w-0 space-y-1">
+                    <p class="text-xs font-bold text-[#1D1D1F] dark:text-white">Scan met telefoon of iPad</p>
+                    <p id="domineeQrUrlTekst" class="text-[10px] text-gray-500 dark:text-gray-400 break-all"></p>
+                </div>
             </div>
         </div>
         <div id="domineeInboxLijst" class="p-4 sm:p-5 overflow-y-auto space-y-3 flex-1 min-h-0">
@@ -7604,9 +7616,26 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         window.laadDomineeLiturgieen();
     };
 
+    window.toggleDomineeQrCode = function() {
+        const vak = document.getElementById('domineeQrVak');
+        const img = document.getElementById('domineeQrImg');
+        const urlTxt = document.getElementById('domineeQrUrlTekst');
+        if (!vak) return;
+        const wordtZichtbaar = vak.classList.contains('hidden');
+        vak.classList.toggle('hidden', !wordtZichtbaar);
+        if (wordtZichtbaar) {
+            const url = window.getDomineePaginaUrl();
+            if (urlTxt) urlTxt.textContent = url;
+            if (img && typeof window.maakQRDataURL === 'function') {
+                img.src = window.maakQRDataURL(url, 8, 4);
+            }
+        }
+    };
+
     window.sluitDomineeInboxModal = function() {
         const modal = document.getElementById('domineeInboxModal');
         if (modal) modal.classList.add('hidden');
+        document.getElementById('domineeQrVak')?.classList.add('hidden');
         if (window.lockBodyScroll) window.lockBodyScroll(false, 'domineeInboxModal');
     };
 
@@ -7652,7 +7681,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                     ? new Date(d.datum + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
                     : 'Onbekende datum';
                 const previewChips = items.slice(0, 6).map(it => {
-                    const ic = it.type === 'Zang' ? '🎵' : '📖';
+                    const ic = it.type === 'Zang' ? '🎵' : (it.type === 'Vrij' ? '📝' : '📖');
                     return `<span class="px-2 py-0.5 rounded-lg text-[10px] font-medium bg-white dark:bg-[#1C1C1E] border border-gray-200/80 dark:border-white/10 text-gray-700 dark:text-gray-200 truncate max-w-[180px]">${ic} ${escapeHtml(it.titel || it.basisTitel || '')}</span>`;
                 }).join('') + (items.length > 6 ? `<span class="text-[10px] text-gray-400 self-center">+${items.length - 6} meer</span>` : '');
 
@@ -7792,10 +7821,18 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                         if (apiTekst) bTekst = apiTekst;
                     }
                 } catch (e) {}
-                liturgieVolgorde.push({
+                const lezingObj = {
                     type: 'Schriftlezing',
                     titel: (it.titel || '').includes('(HSV)') ? it.titel : `${it.titel} (HSV)`,
                     tekst: bTekst || ' '
+                };
+                if (it.isPreekTekst) lezingObj.opWelkomstdia = false;
+                liturgieVolgorde.push(lezingObj);
+            } else if (it.type === 'Vrij') {
+                liturgieVolgorde.push({
+                    type: 'Vrij',
+                    titel: (it.titel || 'Preek-dia').trim(),
+                    tekst: (it.tekst || ' ').trim() || ' '
                 });
             }
         }
