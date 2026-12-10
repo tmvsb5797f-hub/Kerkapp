@@ -81,6 +81,7 @@
 <script src="js/vers-kiezer.js"></script>
 <script src="js/liturgie-import.js"></script>
 <script src="js/liederen-engine.js"></script>
+<script src="js/bijbel-ref.js"></script>
 
 <style>
     html {
@@ -2258,12 +2259,30 @@
             <section class="relative z-10">
                 <div class="flex items-center justify-between mb-1 sm:mb-2 ml-1">
                     <h2 class="text-xs sm:text-[13px] font-semibold text-[#1D1D1F]/80 dark:text-white/80 tracking-tight">Schriftlezing (HSV)</h2>
+                    <button type="button" onclick="window.toggleBijbelDropdownKiezer()" id="bijbelDropdownToggleBtn" class="text-[11px] font-semibold text-[#007AFF] hover:underline cursor-pointer flex items-center gap-1" title="Kies Bijbelboek en hoofdstuk via dropdown">
+                        <span>📋 Kiezen via lijst</span>
+                    </button>
                 </div>
-                <div class="apple-liquid-card p-2 sm:p-3.5 md:p-6 rounded-xl sm:rounded-2xl relative z-10 flex flex-col gap-2 sm:gap-4">
+                <div class="apple-liquid-card p-2 sm:p-3.5 md:p-6 rounded-xl sm:rounded-2xl relative z-10 flex flex-col gap-2 sm:gap-3">
                     <div class="relative">
                         <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477-4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
-                        <input id="bijbelInput" autocomplete="off" class="w-full bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-transparent rounded-lg sm:rounded-xl py-2 sm:py-3.5 pl-9 sm:pl-12 pr-3.5 text-base md:text-[15px] font-medium placeholder-gray-400 apple-input transition-all" placeholder="Bijv: Genesis 1:1-15" type="text"/>
+                        <input id="bijbelInput" autocomplete="off" oninput="window.updateBijbelValidatieFeedback && window.updateBijbelValidatieFeedback()" class="w-full bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-transparent rounded-lg sm:rounded-xl py-2 sm:py-3.5 pl-9 sm:pl-12 pr-3.5 text-base md:text-[15px] font-medium placeholder-gray-400 apple-input transition-all" placeholder="Bijv: Mattheüs 5:1-16 of Matteus 5 vers 1 t/m 16" type="text"/>
                         <div id="suggestieBijbel" class="absolute left-0 right-0 top-full z-50 w-full bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-xl mt-1.5 rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.14)] border border-gray-100 dark:border-white/10 hidden max-h-64 overflow-y-auto suggestion-dropdown-animate"></div>
+                    </div>
+                    <!-- Live validatie-feedback -->
+                    <div id="bijbelValidatieFeedback" class="hidden text-[11px] font-semibold px-2.5 py-1 rounded-lg"></div>
+                    <!-- Mooie dropdown-kiezer (Boek + Hoofdstuk + Verzen) -->
+                    <div id="bijbelDropdownKiezer" class="hidden grid grid-cols-12 gap-1.5 pt-1 border-t border-black/[0.05] dark:border-white/10">
+                        <select id="hoofdBijbelBoekSelect" onchange="window.updateHoofdBijbelHoofdstukken()" class="col-span-6 bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-lg py-1.5 px-2 text-xs font-semibold focus:border-[#007AFF] outline-none apple-select">
+                            <option value="">Kies Bijbelboek...</option>
+                        </select>
+                        <select id="hoofdBijbelHoofdstukSelect" onchange="window.syncHoofdBijbelDropdownNaarInput()" class="col-span-2 bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-lg py-1.5 px-1.5 text-xs font-semibold focus:border-[#007AFF] outline-none apple-select">
+                            <option value="1">1</option>
+                        </select>
+                        <input id="hoofdBijbelVerzenInput" type="text" oninput="window.syncHoofdBijbelDropdownNaarInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();window.haalBijbelUitDropdown();}" placeholder="Verzen (1-16)" class="col-span-4 bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-lg py-1.5 px-2 text-xs focus:border-[#007AFF] outline-none"/>
+                        <button type="button" onclick="window.haalBijbelUitDropdown()" class="col-span-12 py-1.5 rounded-lg text-xs font-bold text-white bg-[#007AFF] hover:bg-blue-600 active:scale-[0.98] transition-all cursor-pointer">
+                            📖 Tekst ophalen (HSV)
+                        </button>
                     </div>
                 </div>
             </section>
@@ -10711,20 +10730,21 @@ Bijbelliederen`;
     }
 
     function parseBijbelRef(referentie) {
+        if (window.BijbelRef && typeof window.BijbelRef.parseBijbelReferentie === 'function') {
+            const res = window.BijbelRef.parseBijbelReferentie(referentie);
+            return res && res.geldig ? res : null;
+        }
         const ref = referentie.replace(/\(HSV\)/gi, '').trim();
-        // Boek + hoofdstuk, met optioneel een dubbele punt en een versaanduiding.
-        // Werkt voor: "Psalm 100", "Psalm 100:1", "Psalm 100:1-4",
-        //             "Psalm 100: 1, 4" en "Johannes 3:1-16".
         const match = ref.match(/^(.+?)\s+(\d+)(?:\s*:\s*(.+))?$/);
         if (!match) return null;
         const boek = match[1].trim();
         const hoofdstuk = parseInt(match[2]);
         const verzenSet = parseVersSpec(match[3]);
-        return { boek, hoofdstuk, verzenSet };
+        return { boek, hoofdstuk, verzenSet, segmenten: [{ hoofdstuk, verzenSet }] };
     }
 
     const bijbelAfkortingen = {
-        "1 thes": "1 Thessalonicenzen", "2 thes": "2 Thessalonicenzen", "thess": "1 Thessalonicenzen", "thes": "1 Thessalonicenzen",
+        "1 thes": "1 Thessalonicensen", "2 thes": "2 Thessalonicensen", "thess": "1 Thessalonicensen", "thes": "1 Thessalonicensen",
         "rom": "Romeinen", "joh": "Johannes", "gen": "Genesis", "ex": "Exodus", "lev": "Leviticus", "num": "Numeri",
         "deut": "Deuteronomium", "matt": "Mattheüs", "matth": "Mattheüs", "mark": "Markus", "luk": "Lukas", "hand": "Handelingen",
         "1 kor": "1 Korinthe", "2 kor": "2 Korinthe", "gal": "Galaten", "ef": "Efeze", "efe": "Efeze", "fil": "Filippenzen",
@@ -10734,6 +10754,9 @@ Bijbelliederen`;
     };
 
     function boekNaarNummer(boekNaam) {
+        if (window.BijbelRef && typeof window.BijbelRef.boekNaarNummer === 'function') {
+            return window.BijbelRef.boekNaarNummer(boekNaam);
+        }
         if (!boekNaam) return null;
         let clean = boekNaam.trim().toLowerCase().replace(/\.+/g, "");
         if (bijbelAfkortingen[clean]) clean = bijbelAfkortingen[clean].toLowerCase();
@@ -10742,6 +10765,101 @@ Bijbelliederen`;
         const partiel = bijbelBoeken.findIndex(b => b.toLowerCase().startsWith(clean));
         return partiel >= 0 ? partiel + 1 : null;
     }
+
+    // --- UI HELPERS VOOR BIJBEL-DROPDOWN & LIVE VALIDATIE IN HOOFD-APP ---
+    window.initHoofdBijbelDropdown = function() {
+        const sel = document.getElementById('hoofdBijbelBoekSelect');
+        if (!sel || !window.BijbelRef || sel.options.length > 2) return;
+        const ot = window.BijbelRef.BIJBEL_BOEKEN_META.filter(b => b.testament === 'OT');
+        const nt = window.BijbelRef.BIJBEL_BOEKEN_META.filter(b => b.testament === 'NT');
+        sel.innerHTML =
+            '<option value="">Kies Bijbelboek...</option>' +
+            '<optgroup label="Oude Testament">' +
+            ot.map(b => `<option value="${escapeHtml(b.naam)}">${escapeHtml(b.naam)}</option>`).join('') +
+            '</optgroup>' +
+            '<optgroup label="Nieuwe Testament">' +
+            nt.map(b => `<option value="${escapeHtml(b.naam)}">${escapeHtml(b.naam)}</option>`).join('') +
+            '</optgroup>';
+    };
+
+    window.toggleBijbelDropdownKiezer = function() {
+        const kiezer = document.getElementById('bijbelDropdownKiezer');
+        const btn = document.getElementById('bijbelDropdownToggleBtn');
+        if (!kiezer) return;
+        window.initHoofdBijbelDropdown();
+        const wordtOpen = kiezer.classList.contains('hidden');
+        kiezer.classList.toggle('hidden', !wordtOpen);
+        if (btn) btn.innerHTML = wordtOpen ? '<span>✕ Sluit lijst</span>' : '<span>📋 Kiezen via lijst</span>';
+    };
+
+    window.updateHoofdBijbelHoofdstukken = function() {
+        const boekNaam = document.getElementById('hoofdBijbelBoekSelect')?.value || '';
+        const hSel = document.getElementById('hoofdBijbelHoofdstukSelect');
+        if (!hSel) return;
+        const meta = window.BijbelRef ? window.BijbelRef.zoekBoekMeta(boekNaam) : null;
+        const maxH = meta ? meta.hoofdstukken : 1;
+        let html = '';
+        for (let i = 1; i <= maxH; i++) html += `<option value="${i}">${i}</option>`;
+        hSel.innerHTML = html;
+        window.syncHoofdBijbelDropdownNaarInput();
+    };
+
+    window.syncHoofdBijbelDropdownNaarInput = function() {
+        const boek = (document.getElementById('hoofdBijbelBoekSelect')?.value || '').trim();
+        const h = (document.getElementById('hoofdBijbelHoofdstukSelect')?.value || '1').trim();
+        const v = (document.getElementById('hoofdBijbelVerzenInput')?.value || '').trim();
+        const inp = document.getElementById('bijbelInput');
+        if (!boek || !inp) return;
+        const raw = v ? `${boek} ${h}:${v}` : `${boek} ${h}`;
+        const parsed = window.BijbelRef ? window.BijbelRef.parseBijbelReferentie(raw) : null;
+        inp.value = (parsed && parsed.geldig) ? parsed.genormaliseerd : raw;
+        window.updateBijbelValidatieFeedback();
+    };
+
+    window.haalBijbelUitDropdown = async function() {
+        window.syncHoofdBijbelDropdownNaarInput();
+        const inp = document.getElementById('bijbelInput');
+        const val = (inp?.value || '').trim();
+        if (!val) {
+            if (window.toonToast) window.toonToast('Kies eerst een Bijbelboek uit de lijst.', 'info');
+            return;
+        }
+        if (window.BijbelRef) {
+            const parsed = window.BijbelRef.parseBijbelReferentie(val);
+            if (!parsed.geldig) {
+                if (window.toonToast) window.toonToast(parsed.fout || 'Ongeldige Bijbelreferentie.', 'fout');
+                return;
+            }
+            inp.value = parsed.genormaliseerd;
+        }
+        if (typeof haalBijbelViaAI === 'function') {
+            await haalBijbelViaAI(inp.value);
+            inp.value = '';
+            const vInp = document.getElementById('hoofdBijbelVerzenInput');
+            if (vInp) vInp.value = '';
+            window.updateBijbelValidatieFeedback();
+        }
+    };
+
+    window.updateBijbelValidatieFeedback = function() {
+        const fb = document.getElementById('bijbelValidatieFeedback');
+        const inp = document.getElementById('bijbelInput');
+        if (!fb || !inp || !window.BijbelRef) return;
+        const val = inp.value.trim();
+        if (!val) {
+            fb.classList.add('hidden');
+            return;
+        }
+        const parsed = window.BijbelRef.parseBijbelReferentie(val);
+        fb.classList.remove('hidden');
+        if (parsed.geldig) {
+            fb.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40';
+            fb.textContent = `✅ Herkend als: ${parsed.genormaliseerd} (druk Enter om op te halen)`;
+        } else {
+            fb.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/40';
+            fb.textContent = `⚠️ ${parsed.fout}`;
+        }
+    };
 
     window.normaliseerBijbelTekst = function(tekst) {
         if (!tekst || typeof tekst !== 'string') return '';
@@ -10776,7 +10894,10 @@ Bijbelliederen`;
     };
 
     async function haalBijbelViaAPI(referentie) {
-        const schoneRef = referentie.replace(/\(HSV\)/gi, '').trim();
+        const parsed = parseBijbelRef(referentie);
+        const schoneRef = (parsed && parsed.genormaliseerd)
+            ? parsed.genormaliseerd
+            : referentie.replace(/\(HSV\)/gi, '').trim();
 
         // 1. Eerst controleren in Cloudflare D1
         try {
@@ -10794,31 +10915,43 @@ Bijbelliederen`;
             }
         } catch(e) {}
 
-        const parsed = parseBijbelRef(referentie);
         if (!parsed) return null;
-        const boekNr = boekNaarNummer(parsed.boek);
+        const boekNr = parsed.boekNr || boekNaarNummer(parsed.boek);
         if (!boekNr) return null;
 
-        // 2. Ophalen via Bolls Life API (HSV17)
+        // 2. Ophalen via Bolls Life API (HSV17) — ondersteunt nu ook hoofdstuk-overschrijdende lezingen
+        const segmenten = (Array.isArray(parsed.segmenten) && parsed.segmenten.length > 0)
+            ? parsed.segmenten
+            : [{ hoofdstuk: parsed.hoofdstuk, verzenSet: parsed.verzenSet }];
+
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 7000);
+        const timeoutId = setTimeout(() => controller.abort(), 9000);
         try {
-            const res = await fetch(`https://bolls.life/get-chapter/HSV17/${boekNr}/${parsed.hoofdstuk}/`, { signal: controller.signal });
+            const alleRegels = [];
+            for (const seg of segmenten) {
+                const res = await fetch(`https://bolls.life/get-chapter/HSV17/${boekNr}/${seg.hoofdstuk}/`, { signal: controller.signal });
+                if (!res.ok) throw new Error("bolls status " + res.status);
+                const verzen = await res.json();
+                if (!Array.isArray(verzen) || verzen.length === 0) throw new Error("geen verzen");
+
+                let gefilterd = verzen;
+                if (seg.verzenSet) {
+                    gefilterd = verzen.filter(v => seg.verzenSet.has(v.verse));
+                } else if (seg.vanVers != null || seg.totVers != null) {
+                    const minV = seg.vanVers || 1;
+                    const maxV = seg.totVers || 999;
+                    gefilterd = verzen.filter(v => v.verse >= minV && v.verse <= maxV);
+                }
+
+                gefilterd.forEach(v => {
+                    const t = window.normaliseerBijbelTekst(v.text || '');
+                    alleRegels.push(v.verse + ' ' + t);
+                });
+            }
             clearTimeout(timeoutId);
-            if (!res.ok) throw new Error("bolls status " + res.status);
-            const verzen = await res.json();
-            if (!Array.isArray(verzen) || verzen.length === 0) throw new Error("geen verzen");
+            if (alleRegels.length === 0) return null;
 
-            const gefilterd = parsed.verzenSet
-                ? verzen.filter(v => parsed.verzenSet.has(v.verse))
-                : verzen;
-            if (gefilterd.length === 0) return null;
-            const resTxt = gefilterd.map(v => {
-                const t = window.normaliseerBijbelTekst(v.text || '');
-                return v.verse + ' ' + t;
-            }).join('\n');
-
-            const schoneResTxt = window.normaliseerBijbelTekst(resTxt);
+            const schoneResTxt = window.normaliseerBijbelTekst(alleRegels.join('\n'));
             try {
                 fetch(DATA_URL + "/bijbel_hsv", {
                     method: "POST",

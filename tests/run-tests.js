@@ -412,5 +412,38 @@ test('extractVersNummersUitTitel en filterVerzenUitVolledigLied halen exact domi
     assert.ok(res.opgeschoondeVolledigeTekst.includes('2. Tweede couplet'), 'Volledige tekst voor database moet alle 5 coupletten bewaren');
 });
 
+test('BijbelRef valideert & normaliseert Nederlandse schrijfwijzen, 1-hoofdstuk boeken en hoofdstuk-overschrijding', () => {
+    const bijbelRef = require(path.join(ROOT, 'js', 'bijbel-ref.js'));
+    assert.strictEqual(bijbelRef.BIJBEL_BOEKEN_META.length, 66, 'Alle 66 Bijbelboeken moeten aanwezig zijn');
+
+    const r1 = bijbelRef.parseBijbelReferentie('Matteus 5 vers 1 t/m 16');
+    assert.strictEqual(r1.geldig, true);
+    assert.strictEqual(r1.boekNr, 40);
+    assert.strictEqual(r1.genormaliseerd, 'Mattheüs 5:1-16');
+
+    const r2 = bijbelRef.parseBijbelReferentie('1 Korintiërs 13, 1-13');
+    assert.strictEqual(r2.geldig, true);
+    assert.strictEqual(r2.boekNr, 46);
+    assert.strictEqual(r2.genormaliseerd, '1 Korinthe 13:1-13');
+
+    const r3 = bijbelRef.parseBijbelReferentie('1 thes 5:16-18');
+    assert.strictEqual(r3.geldig, true);
+    assert.strictEqual(r3.boekNr, 52);
+    assert.strictEqual(r3.genormaliseerd, '1 Thessalonicensen 5:16-18');
+
+    const r4 = bijbelRef.parseBijbelReferentie('Genesis 1:26 - 2:3');
+    assert.strictEqual(r4.geldig, true);
+    assert.strictEqual(r4.segmenten.length, 2);
+    assert.strictEqual(r4.genormaliseerd, 'Genesis 1:26-2:3');
+
+    const r5 = bijbelRef.parseBijbelReferentie('Judas 1-5');
+    assert.strictEqual(r5.geldig, true);
+    assert.strictEqual(r5.hoofdstuk, 1);
+    assert.strictEqual(r5.genormaliseerd, 'Judas 1:1-5');
+
+    const rFout = bijbelRef.parseBijbelReferentie('Mattheüs 29:1');
+    assert.strictEqual(rFout.geldig, false, 'Mattheüs 29 bestaat niet en moet afgekeurd worden');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

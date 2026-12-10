@@ -12,6 +12,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
     <script src="js/liederen-engine.js"></script>
     <script src="js/liturgie-import.js"></script>
+    <script src="js/bijbel-ref.js"></script>
     <style>
         :root { color-scheme: light dark; }
         body {
@@ -170,24 +171,39 @@
                     </button>
                 </div>
 
-                <!-- Tab 2: Bijbeltekst (Schriftlezing of Preek-tekst) -->
+                <!-- Tab 2: Bijbeltekst (Schriftlezing of Preek-tekst) met mooie dropdowns -->
                 <div id="invoerTabBijbel" class="hidden space-y-3">
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        <div class="sm:col-span-2">
-                            <label for="bijbelRefInput" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Bijbelgedeelte</label>
-                            <input type="text" id="bijbelRefInput" placeholder="Bijv. Mattheüs 5:1-16 of Romeinen 8:28" onkeydown="if(event.key==='Enter'){event.preventDefault();voegBijbelToe();}" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm py-2 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                        <div class="sm:col-span-5">
+                            <label for="bijbelBoekSelect" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Bijbelboek</label>
+                            <select id="bijbelBoekSelect" onchange="updateDomineeBijbelHoofdstukken()" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2 px-2.5 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                                <option value="">Kies een Bijbelboek...</option>
+                            </select>
                         </div>
-                        <div>
-                            <label for="bijbelRolSelect" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Soort dia</label>
-                            <select id="bijbelRolSelect" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2 px-2.5 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                        <div class="sm:col-span-2">
+                            <label for="bijbelHoofdstukSelect" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Hoofdstuk</label>
+                            <select id="bijbelHoofdstukSelect" onchange="updateDomineeBijbelPreview()" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm font-medium py-2 px-2.5 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                                <option value="1">1</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-5">
+                            <label for="bijbelVerzenInput" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Verzen (leeg = heel hoofdstuk)</label>
+                            <input type="text" id="bijbelVerzenInput" oninput="updateDomineeBijbelPreview()" placeholder="Bijv. 1-16 of 1, 4-8" onkeydown="if(event.key==='Enter'){event.preventDefault();voegBijbelToe();}" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm py-2 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2.5">
+                        <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+                            <label for="bijbelRolSelect" class="text-[11px] font-semibold text-gray-500 dark:text-gray-400 shrink-0">Soort dia:</label>
+                            <select id="bijbelRolSelect" class="rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-xs font-medium py-1.5 px-2.5 focus:border-[#007AFF] focus:ring-[#007AFF]">
                                 <option value="schriftlezing">Schriftlezing (ook op welkomstdia)</option>
                                 <option value="preektekst">Bijbeltekst bij de preek</option>
                             </select>
                         </div>
+                        <button type="button" onclick="voegBijbelToe()" class="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 active:scale-95 transition-all shadow-xs cursor-pointer">
+                            + Bijbeltekst op volgorde zetten
+                        </button>
                     </div>
-                    <button type="button" onclick="voegBijbelToe()" class="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 active:scale-95 transition-all shadow-xs cursor-pointer">
-                        + Bijbeltekst op volgorde zetten
-                    </button>
+                    <div id="domineeBijbelValidatie" class="hidden text-[11px] font-semibold px-3 py-1.5 rounded-xl"></div>
                 </div>
 
                 <!-- Tab 3: Preek-dia (eigen tekst/citaat/thema/punten voor bij de preek) -->
@@ -370,21 +386,82 @@
             tekenVolgordeLijst();
         }
 
+        function vulDomineeBijbelDropdown() {
+            const sel = document.getElementById('bijbelBoekSelect');
+            if (!sel || !window.BijbelRef) return;
+            const ot = window.BijbelRef.BIJBEL_BOEKEN_META.filter(b => b.testament === 'OT');
+            const nt = window.BijbelRef.BIJBEL_BOEKEN_META.filter(b => b.testament === 'NT');
+            sel.innerHTML =
+                '<option value="">Kies een Bijbelboek...</option>' +
+                '<optgroup label="Oude Testament">' +
+                ot.map(b => `<option value="${escapeHtml(b.naam)}">${escapeHtml(b.naam)}</option>`).join('') +
+                '</optgroup>' +
+                '<optgroup label="Nieuwe Testament">' +
+                nt.map(b => `<option value="${escapeHtml(b.naam)}">${escapeHtml(b.naam)}</option>`).join('') +
+                '</optgroup>';
+        }
+
+        function updateDomineeBijbelHoofdstukken() {
+            const boekNaam = document.getElementById('bijbelBoekSelect')?.value || '';
+            const hSel = document.getElementById('bijbelHoofdstukSelect');
+            if (!hSel) return;
+            const meta = window.BijbelRef ? window.BijbelRef.zoekBoekMeta(boekNaam) : null;
+            const maxH = meta ? meta.hoofdstukken : 1;
+            let opts = '';
+            for (let i = 1; i <= maxH; i++) {
+                opts += `<option value="${i}">${i}</option>`;
+            }
+            hSel.innerHTML = opts;
+            updateDomineeBijbelPreview();
+        }
+
+        function bouwHuidigeDomineeBijbelRef() {
+            const boek = (document.getElementById('bijbelBoekSelect')?.value || '').trim();
+            const h = (document.getElementById('bijbelHoofdstukSelect')?.value || '1').trim();
+            const v = (document.getElementById('bijbelVerzenInput')?.value || '').trim();
+            if (!boek) return '';
+            return v ? `${boek} ${h}:${v}` : `${boek} ${h}`;
+        }
+
+        function updateDomineeBijbelPreview() {
+            const el = document.getElementById('domineeBijbelValidatie');
+            if (!el) return;
+            const raw = bouwHuidigeDomineeBijbelRef();
+            if (!raw || !window.BijbelRef) {
+                el.classList.add('hidden');
+                return;
+            }
+            const parsed = window.BijbelRef.parseBijbelReferentie(raw);
+            el.classList.remove('hidden');
+            if (parsed.geldig) {
+                el.className = 'text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border border-emerald-200/70 dark:border-emerald-800/50';
+                el.textContent = `✅ Geldige referentie voor HSV-API: ${parsed.genormaliseerd}`;
+            } else {
+                el.className = 'text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-200/70 dark:border-amber-800/50';
+                el.textContent = `⚠️ ${parsed.fout}`;
+            }
+        }
+
         function voegBijbelToe() {
             toonFout('');
-            const ref = (document.getElementById('bijbelRefInput')?.value || '').trim();
+            const raw = bouwHuidigeDomineeBijbelRef();
             const rol = document.getElementById('bijbelRolSelect')?.value || 'schriftlezing';
-            if (!ref) {
-                toonFout('Vul een Bijbelgedeelte in (bijv. Mattheüs 5:1-16).');
+            if (!raw) {
+                toonFout('Kies eerst een Bijbelboek uit de dropdown.');
+                return;
+            }
+            const parsed = window.BijbelRef ? window.BijbelRef.parseBijbelReferentie(raw) : { geldig: true, genormaliseerd: raw };
+            if (!parsed.geldig) {
+                toonFout(parsed.fout || 'Ongeldige Bijbelreferentie.');
                 return;
             }
             domineeItems.push({
                 type: 'Schriftlezing',
-                titel: ref,
+                titel: parsed.genormaliseerd,
                 isPreekTekst: rol === 'preektekst'
             });
-            document.getElementById('bijbelRefInput').value = '';
-            document.getElementById('bijbelRefInput').focus();
+            document.getElementById('bijbelVerzenInput').value = '';
+            updateDomineeBijbelPreview();
             tekenVolgordeLijst();
         }
 
@@ -426,7 +503,12 @@
                     const titel = verzen.length > 0 ? `${basisTitel}: ${verzen.join(', ')}` : basisTitel;
                     domineeItems.push({ type: 'Zang', titel, basisTitel, verzen });
                 } else if (it.titel) {
-                    domineeItems.push({ type: 'Schriftlezing', titel: it.titel.trim(), isPreekTekst: false });
+                    const bParsed = window.BijbelRef ? window.BijbelRef.parseBijbelReferentie(it.titel) : null;
+                    domineeItems.push({
+                        type: 'Schriftlezing',
+                        titel: (bParsed && bParsed.geldig) ? bParsed.genormaliseerd : it.titel.trim(),
+                        isPreekTekst: false
+                    });
                 }
             });
             document.getElementById('snelPlakTekst').value = '';
@@ -723,6 +805,7 @@
             const voorgangerInp = document.getElementById('voorgangerInput');
             if (voorgangerInp && opgeslagenVoorganger) voorgangerInp.value = opgeslagenVoorganger;
 
+            vulDomineeBijbelDropdown();
             tekenVolgordeLijst();
             await laadGemeenten();
             await laadRecenteInzendingen();
