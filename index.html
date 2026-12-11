@@ -7608,11 +7608,19 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             _domineeInboxUnsub = null;
         }
         try {
-            _domineeInboxUnsub = db.collection('dominee_liturgieen')
-                .where('gemeente', '==', gem)
-                .where('status', '==', 'nieuw')
+            _domineeInboxUnsub = db.collection('liturgieen')
+                .where('bron', '==', 'dominee')
                 .onSnapshot((snap) => {
-                    const aantal = snap ? snap.size : 0;
+                    let aantal = 0;
+                    if (snap) {
+                        snap.forEach(doc => {
+                            const d = doc.data() || {};
+                            const docGem = (d.gemeente || STANDAARD_GEMEENTE).trim().toLowerCase();
+                            if (docGem === gem.toLowerCase() && d.status !== 'ingeladen') {
+                                aantal++;
+                            }
+                        });
+                    }
                     const badge = document.getElementById('domineeInboxBadge');
                     if (badge) {
                         badge.textContent = String(aantal);
@@ -7665,15 +7673,18 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         lijst.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Liturgieën ophalen...</p>';
 
         try {
-            const snap = await db.collection('dominee_liturgieen')
-                .where('gemeente', '==', gem)
-                .limit(20)
+            if (typeof authKlaar !== 'undefined') await authKlaar;
+            const snap = await db.collection('liturgieen')
+                .where('bron', '==', 'dominee')
+                .limit(40)
                 .get();
 
             const docs = [];
             window._domineeInboxDocs = {};
             snap.forEach(doc => {
                 const d = doc.data() || {};
+                const docGem = (d.gemeente || STANDAARD_GEMEENTE).trim().toLowerCase();
+                if (docGem !== gem.toLowerCase()) return;
                 d._id = doc.id;
                 window._domineeInboxDocs[doc.id] = d;
                 docs.push(d);
@@ -7744,7 +7755,8 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         });
         if (!ok) return;
         try {
-            await db.collection('dominee_liturgieen').doc(docId).delete();
+            if (typeof authKlaar !== 'undefined') await authKlaar;
+            await db.collection('liturgieen').doc(docId).delete();
             await window.laadDomineeLiturgieen();
             if (window.toonToast) window.toonToast('Inzending verwijderd.', 'info');
         } catch (e) {
@@ -7858,7 +7870,8 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
 
         // Markeer in Firestore als ingeladen
         try {
-            await db.collection('dominee_liturgieen').doc(docId).set({ status: 'ingeladen', ingeladenOp: Date.now() }, { merge: true });
+            if (typeof authKlaar !== 'undefined') await authKlaar;
+            await db.collection('liturgieen').doc(docId).set({ status: 'ingeladen', ingeladenOp: Date.now() }, { merge: true });
         } catch (e) {}
 
         previewItemIdx = liturgieVolgorde.length > 0 ? 0 : -1;
@@ -8250,6 +8263,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             const gefilterd = [];
             snap.forEach(doc => {
                 const d = doc.data();
+                if (d.bron === 'dominee') return; // Dominee-inzendingen staan in de eigen Dominee-inbox
                 // Backwards compatibility: documenten zonder 'gemeente' horen bij Bethelkerk Maassluis
                 const docGem = d.gemeente || STANDAARD_GEMEENTE;
                 const isWaste = (!d.datum || d.datum === 'Zonder datum') && !d.voorganger && (!d.items || d.items.length === 0);

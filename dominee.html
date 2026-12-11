@@ -10,6 +10,7 @@
     <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
     <script src="js/liederen-engine.js"></script>
     <script src="js/liturgie-import.js"></script>
     <script src="js/bijbel-ref.js"></script>
@@ -286,6 +287,11 @@
 
         firebase.initializeApp(firebaseConfig);
         const db = firebase.firestore();
+        const auth = firebase.auth();
+        const authKlaar = auth.signInAnonymously().then(() => true).catch((e) => {
+            console.error('Anonieme login mislukt:', e);
+            return false;
+        });
 
         const STANDAARD_GEMEENTE = 'Bethelkerk Maassluis';
         let bewerkDocId = null;
@@ -636,6 +642,7 @@
             if (knopTekst) knopTekst.textContent = 'Bezig met versturen...';
 
             try {
+                await authKlaar;
                 try {
                     localStorage.setItem('dominee_voorganger', voorganger);
                     localStorage.setItem('dominee_laatste_gemeente', gemeente);
@@ -643,6 +650,7 @@
 
                 const ruweTekst = domineeItems.map(it => it.type === 'Vrij' ? `${it.titel}: ${it.tekst}` : it.titel).join('\n');
                 const payload = {
+                    bron: 'dominee',
                     gemeente,
                     voorganger,
                     datum,
@@ -655,10 +663,11 @@
                 };
 
                 if (bewerkDocId) {
-                    await db.collection('dominee_liturgieen').doc(bewerkDocId).set(payload, { merge: true });
+                    await db.collection('liturgieen').doc(bewerkDocId).set(payload, { merge: true });
                 } else {
                     payload.aangemaaktOp = Date.now();
-                    await db.collection('dominee_liturgieen').add(payload);
+                    const nieuwId = 'dominee_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+                    await db.collection('liturgieen').doc(nieuwId).set(payload);
                 }
 
                 const banner = document.getElementById('succesBanner');
@@ -675,7 +684,8 @@
                 await laadRecenteInzendingen();
             } catch (err) {
                 console.error(err);
-                toonFout('Kon de liturgie niet opslaan in de cloud. Controleer uw internetverbinding en probeer het opnieuw.');
+                const codeInfo = err && err.code ? ` (${err.code})` : '';
+                toonFout(`Kon de liturgie niet opslaan in de cloud${codeInfo}. Controleer uw internetverbinding en probeer het opnieuw.`);
             } finally {
                 if (knop) knop.disabled = false;
                 if (knopTekst) knopTekst.textContent = bewerkDocId ? 'Wijziging opslaan' : 'Verstuur naar beamerteam';
@@ -723,7 +733,8 @@
         async function verwijderInzending(docId) {
             if (!confirm('Weet u zeker dat u deze ingediende liturgie wilt verwijderen?')) return;
             try {
-                await db.collection('dominee_liturgieen').doc(docId).delete();
+                await authKlaar;
+                await db.collection('liturgieen').doc(docId).delete();
                 if (bewerkDocId === docId) annuleerBewerken();
                 await laadRecenteInzendingen();
             } catch (e) {
@@ -740,15 +751,18 @@
             lijst.innerHTML = '<p class="text-xs text-gray-400 py-3 text-center">Laden...</p>';
 
             try {
-                const snap = await db.collection('dominee_liturgieen')
-                    .where('gemeente', '==', gemeente)
-                    .limit(15)
+                await authKlaar;
+                const snap = await db.collection('liturgieen')
+                    .where('bron', '==', 'dominee')
+                    .limit(40)
                     .get();
 
                 const docs = [];
                 window._recenteDocs = {};
                 snap.forEach(doc => {
                     const d = doc.data() || {};
+                    const docGem = (d.gemeente || STANDAARD_GEMEENTE).trim().toLowerCase();
+                    if (docGem !== gemeente.toLowerCase()) return;
                     d._id = doc.id;
                     window._recenteDocs[doc.id] = d;
                     docs.push(d);
