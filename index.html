@@ -7711,7 +7711,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                     ? new Date(d.datum + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
                     : 'Onbekende datum';
                 const previewChips = items.slice(0, 6).map(it => {
-                    const ic = it.type === 'Zang' ? '🎵' : (it.type === 'Vrij' ? '📝' : '📖');
+                    const ic = it.type === 'Zang' ? '🎵' : (it.type === 'Vrij' ? '📝' : (it.type === 'QR' ? '💳' : '📖'));
                     return `<span class="px-2 py-0.5 rounded-lg text-[10px] font-medium bg-white dark:bg-[#1C1C1E] border border-gray-200/80 dark:border-white/10 text-gray-700 dark:text-gray-200 truncate max-w-[180px]">${ic} ${escapeHtml(it.titel || it.basisTitel || '')}</span>`;
                 }).join('') + (items.length > 6 ? `<span class="text-[10px] text-gray-400 self-center">+${items.length - 6} meer</span>` : '');
 
@@ -7865,6 +7865,28 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                     titel: (it.titel || 'Preek-dia').trim(),
                     tekst: (it.tekst || ' ').trim() || ' '
                 });
+            } else if (it.type === 'QR') {
+                const actieveTikkie = (typeof window.getActieveWeekTikkie === 'function') ? window.getActieveWeekTikkie() : null;
+                const doelOms = (it.doel || (actieveTikkie && actieveTikkie.omschrijving) || '').trim();
+                const qrImg = (actieveTikkie && actieveTikkie.url && typeof window.maakTikkieQRDataURL === 'function')
+                    ? window.maakTikkieQRDataURL(actieveTikkie.url, doelOms)
+                    : (actieveTikkie && actieveTikkie.qrData ? actieveTikkie.qrData : '');
+                if (qrImg) {
+                    liturgieVolgorde.push({
+                        type: 'QR',
+                        titel: doelOms ? `Collecte: ${doelOms}` : 'Collecte',
+                        tekst: qrImg,
+                        tikkieUrl: actieveTikkie?.url || '',
+                        omschrijving: doelOms,
+                        geldigTot: actieveTikkie?.geldigTot || ''
+                    });
+                } else {
+                    liturgieVolgorde.push({
+                        type: 'Vrij',
+                        titel: (it.titel || 'Collecte').trim(),
+                        tekst: doelOms ? `Collecte\n${doelOms}` : 'Collecte'
+                    });
+                }
             }
         }
 

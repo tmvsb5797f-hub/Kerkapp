@@ -127,8 +127,8 @@
                     </div>
                 </div>
 
-                <!-- 3 duidelijke tabs: Lied / Bijbeltekst / Preek-dia -->
-                <div class="grid grid-cols-3 gap-1.5 bg-[#F5F5F7] dark:bg-[#2C2C2E] p-1 rounded-2xl">
+                <!-- 4 duidelijke tabs: Lied / Bijbeltekst / Preek-dia / Collecte -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-[#F5F5F7] dark:bg-[#2C2C2E] p-1 rounded-2xl">
                     <button type="button" id="tabBtnLied" onclick="kiesInvoerTab('lied')" class="py-2 px-2 rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-[#1C1C1E] text-[#007AFF] shadow-xs transition-all cursor-pointer">
                         🎵 Lied
                     </button>
@@ -137,6 +137,9 @@
                     </button>
                     <button type="button" id="tabBtnPreek" onclick="kiesInvoerTab('preek')" class="py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 transition-all cursor-pointer">
                         📝 Preek-dia
+                    </button>
+                    <button type="button" id="tabBtnCollecte" onclick="kiesInvoerTab('collecte')" class="py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 transition-all cursor-pointer">
+                        💳 Collecte
                     </button>
                 </div>
 
@@ -219,6 +222,18 @@
                     </div>
                     <button type="button" onclick="voegPreekDiaToe()" class="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition-all shadow-xs cursor-pointer">
                         + Preek-dia op volgorde zetten
+                    </button>
+                </div>
+
+                <!-- Tab 4: Collecte moment -->
+                <div id="invoerTabCollecte" class="hidden space-y-3">
+                    <div>
+                        <label for="collecteDoelInput" class="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">Doel of omschrijving (optioneel)</label>
+                        <input type="text" id="collecteDoelInput" placeholder="Bijv. Diaconie &amp; Kerk (laat leeg voor standaard week-Tikkie)" onkeydown="if(event.key==='Enter'){event.preventDefault();voegCollecteToe();}" class="w-full rounded-xl border-gray-200 dark:border-white/15 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-sm py-2 px-3 focus:border-[#007AFF] focus:ring-[#007AFF]">
+                    </div>
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400">De beamer-app koppelt automatisch de actieve collecte QR-code van uw gemeente op dit moment in de dienst.</p>
+                    <button type="button" onclick="voegCollecteToe()" class="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition-all shadow-xs cursor-pointer">
+                        + Collecte op volgorde zetten
                     </button>
                 </div>
             </section>
@@ -336,8 +351,8 @@
         }
 
         function kiesInvoerTab(tab) {
-            const tabs = { lied: 'invoerTabLied', bijbel: 'invoerTabBijbel', preek: 'invoerTabPreek' };
-            const btns = { lied: 'tabBtnLied', bijbel: 'tabBtnBijbel', preek: 'tabBtnPreek' };
+            const tabs = { lied: 'invoerTabLied', bijbel: 'invoerTabBijbel', preek: 'invoerTabPreek', collecte: 'invoerTabCollecte' };
+            const btns = { lied: 'tabBtnLied', bijbel: 'tabBtnBijbel', preek: 'tabBtnPreek', collecte: 'tabBtnCollecte' };
             Object.keys(tabs).forEach(k => {
                 document.getElementById(tabs[k])?.classList.toggle('hidden', k !== tab);
                 const btn = document.getElementById(btns[k]);
@@ -490,6 +505,18 @@
             tekenVolgordeLijst();
         }
 
+        function voegCollecteToe() {
+            toonFout('');
+            const doel = (document.getElementById('collecteDoelInput')?.value || '').trim();
+            domineeItems.push({
+                type: 'QR',
+                titel: doel ? `Collecte: ${doel}` : 'Collecte',
+                doel
+            });
+            document.getElementById('collecteDoelInput').value = '';
+            tekenVolgordeLijst();
+        }
+
         function verwerkSnelPlak() {
             const raw = (document.getElementById('snelPlakTekst')?.value || '').trim();
             if (!raw) return;
@@ -565,6 +592,11 @@
                     typeLabel = 'Preek-dia';
                     chipKleur = 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300';
                     subRegel = it.tekst ? `<p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-2 whitespace-pre-line">${escapeHtml(it.tekst)}</p>` : '';
+                } else if (it.type === 'QR') {
+                    icoon = '💳';
+                    typeLabel = 'Collecte';
+                    chipKleur = 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300';
+                    subRegel = `<p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">Collecte QR-code van de gemeente</p>`;
                 } else if (it.verzen && it.verzen.length > 0) {
                     subRegel = `<p class="text-[11px] text-[#007AFF] dark:text-blue-300 font-semibold mt-0.5">Verzen: ${escapeHtml(it.verzen.join(', '))}</p>`;
                 }
