@@ -13299,26 +13299,48 @@ ${veiligeTekst}
             window.toonToast("Herkend met snelle lokale parser (AI was even bezet).", "info");
         }
 
-        // Update badge in Stap 2
+        window.renderImportStap2Kaarten();
+
+        const stapBadge = document.getElementById('importStapBadge');
+        if (stapBadge) stapBadge.innerText = 'Stap 2: Beoordelen & Invoeren';
+
+        document.getElementById('importStap1').classList.add('hidden');
+        document.getElementById('importStap1').classList.remove('flex');
+        document.getElementById('importStap2').classList.remove('hidden');
+        document.getElementById('importStap2').classList.add('flex');
+    };
+
+    window.renderImportStap2Kaarten = function() {
+        const resultatenDiv = document.getElementById('importResultaten');
+        if (!resultatenDiv || !Array.isArray(window.gevondenImportItems)) return;
+
+        // Bewaar huidige aangevinkte status per item zodat hertekenen geen vinkjes wist
+        const oudeChecks = {};
+        window.gevondenImportItems.forEach((_, idx) => {
+            const cb = document.getElementById(`importCheck_${idx}`);
+            if (cb) oudeChecks[idx] = cb.checked;
+        });
+
         const tellerBadge = document.getElementById('importTellerBadge');
         if (tellerBadge) {
             const klaarAantal = window.gevondenImportItems.filter(i => i.inCloud).length;
             tellerBadge.innerText = `${klaarAantal} van de ${window.gevondenImportItems.length} klaar`;
         }
 
-        // Render interactieve kaarten in Stap 2
+        resultatenDiv.innerHTML = '';
+
         window.gevondenImportItems.forEach((item, index) => {
+            const isChecked = (index in oudeChecks) ? oudeChecks[index] : true;
             let icon = item.type === "Zang" ? "🎵" : "📖";
-            
+
             let statusBadge = item.inCloud
                 ? `<span id="itemBadge_${index}" class="text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-emerald-200/50">✅ In Cloud</span>`
                 : `<span id="itemBadge_${index}" class="text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-amber-200/50">⚠️ Nog ophalen</span>`;
 
-            // Liedbundel link en inline plakvenster voor ontbrekende zangitems
             let actieSectie = '';
             if (item.type === "Zang") {
                 const num = (item.titel || '').match(/\d+/)?.[0] || '';
-                
+
                 if (!item.inCloud) {
                     let externeLinkHtml = '';
                     if (/weerklank|op toonhoogte|oth/i.test(item.titel)) {
@@ -13343,20 +13365,18 @@ ${veiligeTekst}
                                 </button>
                             </div>
 
-                            <!-- Inline Plakvenster -->
                             <div id="inlinePlakBox_${index}" class="p-3 rounded-2xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/80 dark:border-purple-800/40 flex flex-col gap-2">
                                 <div class="flex items-center justify-between text-xs text-purple-900 dark:text-purple-200">
-                                    <span class="font-bold flex items-center gap-1"><span>📋</span> Plak verzen van ${escapeHtml(item.titel)}:</span>
+                                    <span class="font-bold flex items-center gap-1"><span>📋</span> Plak hele lied van ${escapeHtml(item.titel)}:</span>
                                     <span class="text-[10px] opacity-70">Dubbele enter tussen coupletten</span>
                                 </div>
-                                <textarea id="inlineTekst_${index}" oninput="window.verwerkInlineTekst(${index})" onclick="event.stopPropagation();" rows="3" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-purple-200 dark:border-purple-700/60 rounded-xl p-2.5 text-xs placeholder-purple-400/70 focus:outline-none focus:ring-2 focus:ring-purple-400 resize-y font-sans" placeholder="Kopieer de coupletten van Liedbundels Online en plak ze hier..."></textarea>
+                                <textarea id="inlineTekst_${index}" oninput="window.verwerkInlineTekst(${index})" onclick="event.stopPropagation();" rows="3" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-purple-200 dark:border-purple-700/60 rounded-xl p-2.5 text-xs placeholder-purple-400/70 focus:outline-none focus:ring-2 focus:ring-purple-400 resize-y font-sans" placeholder="Kopieer alle coupletten van Liedbundels Online en plak ze hier..."></textarea>
                                 <div id="inlineStatus_${index}" class="text-[11px] font-semibold text-purple-800 dark:text-purple-300 hidden"></div>
                                 <div id="inlineChipsContainer_${index}" class="hidden"></div>
                             </div>
                         </div>
                     `;
                 } else {
-                    // Item staat in Cloud: toon interactieve couplet-chips
                     const chipsHtml = window.renderVersChipsHtml(index);
                     if (chipsHtml) {
                         actieSectie = `<div id="versChipsContainer_${index}" class="mt-1">${chipsHtml}</div>`;
@@ -13364,41 +13384,153 @@ ${veiligeTekst}
                 }
             }
 
-            // Toon vers-indicatie als tekst
-            let versBadge = '';
-            if (item.gevondenVerzen && item.gevondenVerzen.length > 0) {
-                versBadge = `<span id="versBadge_${index}" class="ml-2 text-[11px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded-full border border-blue-200/50">Couplet ${item.gevondenVerzen.join(', ')}</span>`;
-            } else {
-                versBadge = `<span id="versBadge_${index}" class="ml-2 text-[11px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded-full border border-blue-200/50 hidden"></span>`;
-            }
+            const actieveVerzen = (Array.isArray(item.geselecteerdeVerzen) && item.geselecteerdeVerzen.length > 0)
+                ? item.geselecteerdeVerzen
+                : (Array.isArray(item.gevondenVerzen) ? item.gevondenVerzen : []);
+            const versTekstVal = actieveVerzen.join(', ');
+            let versBadge = actieveVerzen.length > 0
+                ? `<span id="versBadge_${index}" class="ml-1.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded-full border border-blue-200/50">Couplet ${escapeHtml(versTekstVal)}</span>`
+                : `<span id="versBadge_${index}" class="ml-1.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded-full border border-blue-200/50 hidden"></span>`;
 
             resultatenDiv.innerHTML += `
                 <div class="p-3.5 bg-white dark:bg-[#2C2C2E] border border-gray-200/90 dark:border-white/10 rounded-2xl shadow-xs transition-all hover:border-purple-300 dark:hover:border-purple-600">
                     <div class="flex items-start gap-3">
-                        <input type="checkbox" id="importCheck_${index}" checked class="mt-1 w-5 h-5 text-purple-600 rounded-lg border-gray-300 dark:border-gray-600 focus:ring-purple-500 cursor-pointer flex-shrink-0">
+                        <input type="checkbox" id="importCheck_${index}" ${isChecked ? 'checked' : ''} class="mt-1 w-5 h-5 text-purple-600 rounded-lg border-gray-300 dark:border-gray-600 focus:ring-purple-500 cursor-pointer flex-shrink-0">
                         <div class="flex flex-col w-full min-w-0">
                             <div class="flex justify-between items-center gap-2 mb-1 flex-wrap">
-                                <div class="flex items-center gap-1 min-w-0">
+                                <div class="flex items-center gap-1 min-w-0 flex-wrap">
                                     <span class="text-sm font-bold text-gray-900 dark:text-white truncate">${icon} ${escapeHtml(item.titel)}</span>
                                     ${versBadge}
                                 </div>
-                                ${statusBadge}
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button type="button" onclick="event.stopPropagation(); window.toggleImportItemBewerken(${index})" class="px-2 py-0.5 rounded-lg text-[11px] font-semibold text-[#007AFF] bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200/60 dark:border-blue-800/50 transition-colors cursor-pointer" title="Pas liednaam, type of versnummers aan">
+                                        ✏️ Aanpassen
+                                    </button>
+                                    ${statusBadge}
+                                </div>
                             </div>
                             <span class="text-[11px] text-gray-400 dark:text-gray-500 italic truncate" title="${escapeHtml(item.origineel)}">${escapeHtml(item.origineel)}</span>
+
+                            <!-- Inline corrigeer-paneel voor AI-foutjes (liednaam, type of versnummers) -->
+                            <div id="importEditBox_${index}" class="hidden mt-2.5 p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/50 space-y-2" onclick="event.stopPropagation();">
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                    <select id="importEditType_${index}" onchange="window.toggleImportEditVerzenVeld(${index})" class="sm:col-span-3 rounded-lg border-gray-200 dark:border-white/15 bg-white dark:bg-[#1C1C1E] dark:text-white text-xs font-semibold py-1.5 px-2">
+                                        <option value="Zang" ${item.type === 'Zang' ? 'selected' : ''}>🎵 Lied</option>
+                                        <option value="Schriftlezing" ${item.type === 'Schriftlezing' ? 'selected' : ''}>📖 Bijbeltekst</option>
+                                    </select>
+                                    <input type="text" id="importEditTitel_${index}" value="${escapeHtml(item.titel)}" placeholder="Bijv. Psalm 84 of Mattheüs 5:1-16" onkeydown="if(event.key==='Enter'){event.preventDefault();window.slaImportItemBewerkingOp(${index});}" class="sm:col-span-6 rounded-lg border-gray-200 dark:border-white/15 bg-white dark:bg-[#1C1C1E] dark:text-white text-xs font-semibold py-1.5 px-2.5"/>
+                                    <input type="text" id="importEditVerzen_${index}" value="${escapeHtml(versTekstVal)}" placeholder="Verzen (1, 3, 5)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.slaImportItemBewerkingOp(${index});}" class="sm:col-span-3 rounded-lg border-gray-200 dark:border-white/15 bg-white dark:bg-[#1C1C1E] dark:text-white text-xs py-1.5 px-2.5 ${item.type === 'Schriftlezing' ? 'hidden' : ''}"/>
+                                </div>
+                                <div class="flex items-center justify-end gap-1.5">
+                                    <button type="button" onclick="window.toggleImportItemBewerken(${index}, false)" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-gray-600 dark:text-gray-300 bg-white dark:bg-white/10 border border-gray-200 dark:border-white/10 cursor-pointer">Annuleren</button>
+                                    <button type="button" id="importEditSaveBtn_${index}" onclick="window.slaImportItemBewerkingOp(${index})" class="px-3 py-1 rounded-lg text-[11px] font-bold text-white bg-[#007AFF] hover:bg-blue-600 shadow-xs cursor-pointer">✓ Opnieuw zoeken &amp; opslaan</button>
+                                </div>
+                            </div>
+
                             ${actieSectie}
                         </div>
                     </div>
                 </div>
             `;
         });
+    };
 
-        const stapBadge = document.getElementById('importStapBadge');
-        if (stapBadge) stapBadge.innerText = 'Stap 2: Beoordelen & Invoeren';
+    window.toggleImportItemBewerken = function(index, forceState) {
+        const box = document.getElementById(`importEditBox_${index}`);
+        if (!box) return;
+        const open = (typeof forceState === 'boolean') ? forceState : box.classList.contains('hidden');
+        box.classList.toggle('hidden', !open);
+        if (open) {
+            document.getElementById(`importEditTitel_${index}`)?.focus();
+        }
+    };
 
-        document.getElementById('importStap1').classList.add('hidden');
-        document.getElementById('importStap1').classList.remove('flex');
-        document.getElementById('importStap2').classList.remove('hidden');
-        document.getElementById('importStap2').classList.add('flex');
+    window.toggleImportEditVerzenVeld = function(index) {
+        const typeSel = document.getElementById(`importEditType_${index}`);
+        const verzenInp = document.getElementById(`importEditVerzen_${index}`);
+        if (!typeSel || !verzenInp) return;
+        verzenInp.classList.toggle('hidden', typeSel.value === 'Schriftlezing');
+    };
+
+    window.slaImportItemBewerkingOp = async function(index) {
+        const item = window.gevondenImportItems && window.gevondenImportItems[index];
+        if (!item) return;
+
+        const nieuwType = document.getElementById(`importEditType_${index}`)?.value || item.type;
+        let nieuweTitelRaw = (document.getElementById(`importEditTitel_${index}`)?.value || '').trim();
+        const nieuweVerzenRaw = (document.getElementById(`importEditVerzen_${index}`)?.value || '').trim();
+        if (!nieuweTitelRaw) {
+            window.toonToast('Vul een liednaam of Bijbeltekst in.', 'error');
+            return;
+        }
+
+        const saveBtn = document.getElementById(`importEditSaveBtn_${index}`);
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Zoeken...'; }
+
+        item.type = nieuwType;
+
+        if (nieuwType === 'Zang') {
+            const geexp = (typeof window.expandeerLiedAfkorting === 'function')
+                ? window.expandeerLiedAfkorting(nieuweTitelRaw)
+                : nieuweTitelRaw;
+            const schoneTitel = (typeof window.extractBasisTitel === 'function')
+                ? window.extractBasisTitel(geexp)
+                : geexp;
+
+            const verzenBron = nieuweVerzenRaw ? `${schoneTitel}: ${nieuweVerzenRaw}` : geexp;
+            const geparsteVerzen = (typeof window.extractVersNummersUitTitel === 'function')
+                ? window.extractVersNummersUitTitel(verzenBron)
+                : [];
+
+            item.titel = schoneTitel || geexp;
+            item.gevondenVerzen = geparsteVerzen;
+            item.geselecteerdeVerzen = geparsteVerzen.length > 0 ? [...geparsteVerzen] : [];
+
+            const dbRes = (typeof window.zoekLiedInDatabase === 'function')
+                ? window.zoekLiedInDatabase(item.titel)
+                : { inCloud: false, tekst: '', versNummers: [] };
+            if (dbRes && dbRes.inCloud && dbRes.tekst) {
+                item.inCloud = true;
+                item.definitieveTekst = dbRes.tekst;
+                item.beschikbareVerzen = dbRes.versNummers || [];
+                if (item.geselecteerdeVerzen.length === 0 && item.beschikbareVerzen.length > 0) {
+                    item.geselecteerdeVerzen = [...item.beschikbareVerzen];
+                }
+            } else {
+                item.inCloud = false;
+                item.definitieveTekst = '';
+                item.beschikbareVerzen = [];
+            }
+        } else {
+            // Schriftlezing: valideer & normaliseer via BijbelRef en haal direct HSV op
+            let schoneRef = nieuweTitelRaw;
+            if (window.BijbelRef && typeof window.BijbelRef.parseBijbelReferentie === 'function') {
+                const parsed = window.BijbelRef.parseBijbelReferentie(nieuweTitelRaw);
+                if (!parsed.geldig) {
+                    window.toonToast(parsed.fout || 'Ongeldige Bijbelreferentie.', 'error');
+                    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '✓ Opnieuw zoeken & opslaan'; }
+                    return;
+                }
+                schoneRef = parsed.genormaliseerd;
+            }
+            item.titel = schoneRef;
+            item.gevondenVerzen = [];
+            item.geselecteerdeVerzen = [];
+            item.inCloud = false;
+            item.definitieveTekst = '';
+            try {
+                if (typeof haalBijbelViaAPI === 'function') {
+                    const apiTekst = await haalBijbelViaAPI(schoneRef);
+                    if (apiTekst && apiTekst.trim()) {
+                        item.definitieveTekst = apiTekst;
+                        item.inCloud = true;
+                    }
+                }
+            } catch (e) {}
+        }
+
+        window.renderImportStap2Kaarten();
+        window.toonToast(`✅ Aangepast naar "${item.titel}"`, 'success');
     };
 
     window.voegImportToe = function() {

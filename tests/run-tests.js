@@ -445,5 +445,12 @@ test('BijbelRef valideert & normaliseert Nederlandse schrijfwijzen, 1-hoofdstuk 
     assert.strictEqual(rFout.geldig, false, 'Mattheüs 29 bestaat niet en moet afgekeurd worden');
 });
 
+test('AI-import Stap 2 laat gebruiker herkende liederen, typen en versnummers direct aanpassen', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes('window.renderImportStap2Kaarten'), 'renderImportStap2Kaarten ontbreekt');
+    assert.ok(html.includes('window.toggleImportItemBewerken'), 'toggleImportItemBewerken ontbreekt');
+    assert.ok(html.includes('window.slaImportItemBewerkingOp'), 'slaImportItemBewerkingOp ontbreekt');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);
