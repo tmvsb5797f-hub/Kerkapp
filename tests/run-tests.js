@@ -529,6 +529,7 @@ test('Mobiele meelees-weergave bevat druppel-pil (A-/A+ tot 200%), donkere modus
     assert.ok(html.includes('window.toggleMeeleesWakeLock'), 'Wake Lock toggle ontbreekt');
     assert.ok(html.includes("'Vrij': '📝 Preek / Mededeling'"), 'Netjes Preek/Mededeling label ontbreekt');
     assert.ok(html.includes('Math.min(200, zoom + delta)'), 'Grootletterstand tot 200% ontbreekt');
+    assert.ok(html.includes("id: 'morgenlicht'") && html.includes("if (t === 'morgenlicht')"), 'Morgenlicht banner-thema met kruis ontbreekt');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);

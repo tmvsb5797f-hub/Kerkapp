@@ -4418,6 +4418,23 @@
             schaduw: 'rgba(139,90,52,0.10)',
             voettekst: '#b08a5e'
         },
+        morgenlicht: {
+            id: 'morgenlicht',
+            naam: 'Morgenlicht',
+            icoon: '🌅',
+            beschrijving: 'Warme gouden zonsopgang met kruis op de heuvel',
+            bg: 'linear-gradient(180deg,#ffdfae 0%,#fff4e3 36%,#f9f6f0 100%)',
+            metaKleur: '#f6c486',
+            headerKleur: '#a45a1e',
+            titelKleur: '#2b1e12',
+            subKleur: '#6b4f35',
+            kaartBg: 'rgba(255,255,255,0.92)',
+            kaartTitel: '#2b1e12',
+            kaartTekst: '#3d3024',
+            divider: 'rgba(164,90,30,0.16)',
+            schaduw: 'rgba(164,90,30,0.10)',
+            voettekst: '#9a714d'
+        },
         pasen: {
             id: 'pasen',
             naam: 'Pasen',
@@ -6461,6 +6478,36 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         if (t === 'custom' && MEELEES_THEMAS.custom && MEELEES_THEMAS.custom.svg) {
             const schoneSvg = window.sanitizeBannerSvg ? window.sanitizeBannerSvg(MEELEES_THEMAS.custom.svg) : MEELEES_THEMAS.custom.svg;
             if (schoneSvg) return zorgVoorKruisInSvg(schoneSvg);
+        }
+
+        if (t === 'morgenlicht') {
+            // Morgenlicht: rustige warme gouden zonsopgang met zachte heuvels en kruis in het licht
+            return `<svg viewBox="0 0 460 140" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block">
+                <defs>
+                    <linearGradient id="mlSky" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#f6c486"/>
+                        <stop offset="65%" stop-color="#fde5be"/>
+                        <stop offset="100%" stop-color="#fff4e3"/>
+                    </linearGradient>
+                    <radialGradient id="mlSunGlow" cx="76%" cy="42%" r="45%">
+                        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.92"/>
+                        <stop offset="45%" stop-color="#ffefc7" stop-opacity="0.55"/>
+                        <stop offset="100%" stop-color="#f6c486" stop-opacity="0"/>
+                    </radialGradient>
+                </defs>
+                <rect width="460" height="140" fill="url(#mlSky)"/>
+                <circle cx="350" cy="58" r="115" fill="url(#mlSunGlow)"/>
+                <circle cx="350" cy="58" r="26" fill="#fff9ea" opacity="0.92"/>
+                <!-- Achterste warme heuvel -->
+                <path d="M0,118 Q120,72 245,104 T460,92 L460,140 L0,140 Z" fill="#d9a16c" opacity="0.52"/>
+                <!-- Voorste heuvel -->
+                <path d="M0,130 Q145,88 305,118 T460,108 L460,140 L0,140 Z" fill="#b87c4b" opacity="0.46"/>
+                <!-- Stijlvol kruis op de heuvel in zacht tegenlicht -->
+                <g transform="translate(278, 34)">
+                    <rect x="-3.5" y="0" width="7" height="72" rx="1.8" fill="#6b4226" opacity="0.88"/>
+                    <rect x="-22" y="18" width="44" height="6.5" rx="1.8" fill="#6b4226" opacity="0.88"/>
+                </g>
+            </svg>`;
         }
 
         if (t === 'pasen') {
