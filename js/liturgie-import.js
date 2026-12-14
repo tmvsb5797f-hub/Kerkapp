@@ -199,24 +199,52 @@
 
     /**
      * Trekt foutieve coupletkopjes in een losse liedtekst automatisch recht naar "1.\n...", "2.\n...".
-     * Herkent o.a. "Psalm 102:1", "Weerklank 260:1", "102:1", "Vers 1", "Couplet 2", "1:", "1)".
+     * Herkent o.a. "Psalm 102:1", "Weerklank 260:1", "111:1\n\nTekst...", "Vers 1", "Couplet 2", "1:", "1)".
+     * Optioneel: als er meerdere liederen tegelijk geplakt zijn (bijv. 109:1..7 en 111:1..5) en `optioneleTitel`
+     * bevat een liednummer (bijv. "Weerklank Lied 111"), dan wordt automatisch alleen dat lied eruit gehaald.
      */
-    function normaliseerLiedTekstKopjes(rawTekst) {
+    function normaliseerLiedTekstKopjes(rawTekst, optioneleTitel) {
         if (!rawTekst || typeof rawTekst !== 'string') return '';
-        const cleaned = rawTekst.replace(/\u00A0/g, ' ').replace(/\r\n?/g, '\n').trim();
+        let cleaned = rawTekst
+            .replace(/\u00A0/g, ' ')
+            .replace(/\r\n?/g, '\n')
+            // Liedbundels Online gebruikt underscores voor zang-ligaturen (bijv. "de_aarde" -> "de aarde")
+            .replace(/([A-Za-z\u00C0-\u017E])_([A-Za-z\u00C0-\u017E])/g, '$1 $2')
+            .trim();
         if (!cleaned) return '';
+
+        // Als iemand per ongeluk meerdere liederen in Liedbundels Online-formaat plakt (bijv. 109:1, 111:1, 426:1)
+        // en we kennen het gezochte liednummer uit de titel, filter dan direct dat ene lied eruit.
+        if (optioneleTitel && typeof optioneleTitel === 'string') {
+            const titelNrMatch = optioneleTitel.match(/\b(\d+[a-zA-Z]?)\b/);
+            if (titelNrMatch) {
+                const gezochtNr = titelNrMatch[1].toLowerCase();
+                const multiSongs = parseBulkLiederenTekst(cleaned);
+                const songKeys = Object.keys(multiSongs);
+                if (songKeys.length > 1) {
+                    const matchKey = songKeys.find(k => k.toLowerCase() === gezochtNr);
+                    if (matchKey && Array.isArray(multiSongs[matchKey]) && multiSongs[matchKey].length > 0) {
+                        cleaned = multiSongs[matchKey].join('\n\n');
+                    }
+                }
+            }
+        }
 
         const regels = cleaned.split('\n');
         const out = [];
+        let wachtOpEersteRegelNaKopje = false;
 
         const bundelPrefixRe = /^(?:(?:DNP\s*)?(?:Psalm(?:en)?|Ps\.?|Weerklank(?:\s+Lied)?|Op\s+Toonhoogte|OTH|Opwekking|Opw\.?|Liedboek|Lied|Gezang|Gez\.?|Hemelhoog|HH|ELB|JdH)\s+)?\d+[a-zA-Z]?\s*(?::|\b(?:vers|couplet|vs\.?)\s+)\s*(\d{1,2})\.?\.?(?:\s+(.*))?$/i;
         const versWoordRe = /^(?:Vers|Couplet|Strofe)\s+(\d{1,2})\s*[:.]?(?:\s+(.*))?$/i;
         const losNummerRe = /^(\d{1,2})\s*[:)]\s*(.*)$/;
         const inlinePuntRe = /^(\d{1,2})\.\s+(.+)$/;
+        const enkelPuntKopjeRe = /^(\d{1,2})\.$/;
 
         for (let i = 0; i < regels.length; i++) {
             const trimmed = regels[i].trim();
             if (!trimmed) {
+                // Sla lege regels direct na een coupletkopje ("111:1\n\nNu daagt...") over!
+                if (wachtOpEersteRegelNaKopje) continue;
                 if (out.length > 0 && out[out.length - 1] !== '') {
                     out.push('');
                 }
@@ -239,6 +267,9 @@
             } else if ((m = trimmed.match(inlinePuntRe))) {
                 versNr = parseInt(m[1], 10);
                 restTekst = (m[2] || '').trim();
+            } else if ((m = trimmed.match(enkelPuntKopjeRe))) {
+                versNr = parseInt(m[1], 10);
+                restTekst = '';
             }
 
             if (versNr !== null && versNr >= 1 && versNr <= 99) {
@@ -248,9 +279,13 @@
                 out.push(`${versNr}.`);
                 if (restTekst) {
                     out.push(restTekst);
+                    wachtOpEersteRegelNaKopje = false;
+                } else {
+                    wachtOpEersteRegelNaKopje = true;
                 }
             } else {
                 out.push(trimmed);
+                wachtOpEersteRegelNaKopje = false;
             }
         }
 

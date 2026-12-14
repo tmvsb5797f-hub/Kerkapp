@@ -1176,7 +1176,7 @@
                     </div>
                     <div id="slimmeVersExtractieStatus" class="hidden pl-6 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"></div>
                 </div>
-                <textarea id="handmatigeTekst" rows="4" oninput="window.updateSlimmeVersExtractiePreview && window.updateSlimmeVersExtractiePreview()" class="w-full min-w-0 max-w-full sm:rows-5 md:rows-6 bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 text-base sm:text-[15px] leading-relaxed apple-input transition-all resize-y font-normal box-border min-h-[115px] max-h-[34dvh] sm:min-h-[170px] sm:max-h-[44vh]" placeholder="Typ of plak hier de tekst..."></textarea>
+                <textarea id="handmatigeTekst" rows="4" oninput="window.updateSlimmeVersExtractiePreview && window.updateSlimmeVersExtractiePreview()" onpaste="window.autoNormaliseerBijPlakken && window.autoNormaliseerBijPlakken(this, 'modal')" class="w-full min-w-0 max-w-full sm:rows-5 md:rows-6 bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 text-base sm:text-[15px] leading-relaxed apple-input transition-all resize-y font-normal box-border min-h-[115px] max-h-[34dvh] sm:min-h-[170px] sm:max-h-[44vh]" placeholder="Typ of plak hier de tekst..."></textarea>
                 
                 <!-- Duidelijke instructie voor volledig lied invoeren -->
                 <div id="nieuwLiedVolledigTip" class="p-2 sm:p-2.5 rounded-lg sm:rounded-xl bg-blue-50/90 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/40 text-blue-950 dark:text-blue-200 text-[11px] sm:text-xs flex items-start gap-2 shadow-2xs">
@@ -1703,7 +1703,7 @@
                         <strong class="font-bold">Vul het complete lied in:</strong> Plak of typ altijd <u>alle coupletten</u> van het lied, niet alleen wat je vandaag zingt. Het lied wordt zo compleet bewaard in de centrale database, waardoor je het in de toekomst nooit meer opnieuw hoeft op te vragen! Welke coupletten je zingt, kies je straks met één klik via de versselectie.
                     </div>
                 </div>
-                <textarea id="liedEditorTekstArea" rows="5" oninput="window.updateLiedEditorVersTeller()" placeholder="Typ of plak hier de tekst van de verzen. Scheid elk vers met een lege regel..." class="w-full sm:rows-8 md:rows-10 font-sans bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl p-2.5 sm:p-3 text-base sm:text-xs md:text-sm leading-relaxed focus:bg-white focus:border-[#007AFF] focus:outline-none transition-all resize-y"></textarea>
+                <textarea id="liedEditorTekstArea" rows="5" oninput="window.updateLiedEditorVersTeller()" onpaste="window.autoNormaliseerBijPlakken && window.autoNormaliseerBijPlakken(this, 'editor')" placeholder="Typ of plak hier de tekst van de verzen. Scheid elk vers met een lege regel..." class="w-full sm:rows-8 md:rows-10 font-sans bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl p-2.5 sm:p-3 text-base sm:text-xs md:text-sm leading-relaxed focus:bg-white focus:border-[#007AFF] focus:outline-none transition-all resize-y"></textarea>
                 <p class="text-[10px] text-gray-400">Tip: Gebruik dubbele enters tussen de coupletten zodat de beamer en vers-kiezer elk couplet als aparte dia herkent.</p>
             </div>
 
@@ -10013,13 +10013,47 @@ Bijbelliederen`;
         };
     };
 
+    window.autoNormaliseerBijPlakken = function(textareaEl, context) {
+        if (!textareaEl || typeof window.normaliseerLiedTekstKopjes !== 'function') return;
+        // Alleen automatisch omzetten bij liederen (niet bij vrije preek-dia's of Schriftlezingen)
+        if (context === 'modal' && typeof tijdelijkeType !== 'undefined' && tijdelijkeType !== 'Zang') return;
+        setTimeout(() => {
+            const oud = textareaEl.value || '';
+            if (!oud.trim()) return;
+            // Detecteer Liedbundels Online kopjes (bijv. 111:1), losse nummers met witregel, of zang-underscores (de_aarde)
+            const heeftLboFormaat = /(?:^|\n)\s*(?:(?:DNP\s*)?(?:Psalm(?:en)?|Ps\.?|Weerklank(?:\s+Lied)?|Op\s+Toonhoogte|OTH|Opwekking|Opw\.?|Liedboek|Lied|Gezang|Gez\.?|Hemelhoog|HH|ELB|JdH)\s+)?\d+[a-zA-Z]?\s*:\s*\d{1,2}\b|(?:^|\n)\s*(?:Vers|Couplet|Strofe)\s+\d{1,2}\b|(?:^|\n)\s*\d{1,2}\.\s*\n\s*\n|[A-Za-z\u00C0-\u017E]_[A-Za-z\u00C0-\u017E]/i.test(oud);
+            if (!heeftLboFormaat) return;
+
+            const titelHint = context === 'modal'
+                ? (document.getElementById('modalTitelInput')?.value || (typeof tijdelijkeTitel !== 'undefined' ? tijdelijkeTitel : ''))
+                : (document.getElementById('liedEditorTitelInput')?.value || '');
+            const nieuw = window.normaliseerLiedTekstKopjes(oud, titelHint);
+            if (nieuw && nieuw !== oud) {
+                textareaEl.value = nieuw;
+                if (context === 'modal' && typeof window.updateSlimmeVersExtractiePreview === 'function') {
+                    window.updateSlimmeVersExtractiePreview();
+                } else if (context === 'editor' && typeof window.updateLiedEditorVersTeller === 'function') {
+                    window.updateLiedEditorVersTeller();
+                }
+                if (window.toonToast) {
+                    window.toonToast('✨ Liedbundels Online-formaat automatisch omgezet naar 1. / 2.!', 'success');
+                }
+            }
+        }, 20);
+    };
+
     window.schoonEnSplitsTekstInModal = function() {
         const ta = document.getElementById('handmatigeTekst');
         if (!ta) return;
         const oud = ta.value;
-        const nieuw = window.schoonEnSplitsLiedTekst(oud);
+        const titelHint = document.getElementById('modalTitelInput')?.value || (typeof tijdelijkeTitel !== 'undefined' ? tijdelijkeTitel : '');
+        const voorgenorm = (typeof window.normaliseerLiedTekstKopjes === 'function')
+            ? window.normaliseerLiedTekstKopjes(oud, titelHint)
+            : oud;
+        const nieuw = window.schoonEnSplitsLiedTekst(voorgenorm);
         if (nieuw !== oud) {
             ta.value = nieuw;
+            if (typeof window.updateSlimmeVersExtractiePreview === 'function') window.updateSlimmeVersExtractiePreview();
             window.toonToast("🧹 Tekst opgeschoond en coupletten netjes gesplitst!", "success");
         } else {
             window.toonToast("Tekst is al netjes gesplitst met witregels.", "info");
@@ -13089,7 +13123,17 @@ Bijbelliederen`;
         if (!item) return;
         const textarea = document.getElementById(`inlineTekst_${index}`);
         if (!textarea) return;
-        const val = textarea.value.trim();
+        let val = textarea.value.trim();
+        if (val && typeof window.normaliseerLiedTekstKopjes === 'function') {
+            const heeftLboFormaat = /(?:^|\n)\s*(?:(?:DNP\s*)?(?:Psalm(?:en)?|Ps\.?|Weerklank(?:\s+Lied)?|Op\s+Toonhoogte|OTH|Opwekking|Opw\.?|Liedboek|Lied|Gezang|Gez\.?|Hemelhoog|HH|ELB|JdH)\s+)?\d+[a-zA-Z]?\s*:\s*\d{1,2}\b|(?:^|\n)\s*\d{1,2}\.\s*\n\s*\n|[A-Za-z\u00C0-\u017E]_[A-Za-z\u00C0-\u017E]/i.test(val);
+            if (heeftLboFormaat) {
+                const schoon = window.normaliseerLiedTekstKopjes(val, item.titel || '');
+                if (schoon && schoon !== val) {
+                    val = schoon;
+                    textarea.value = schoon;
+                }
+            }
+        }
         item.definitieveTekst = val;
 
         const badgeEl = document.getElementById(`itemBadge_${index}`);

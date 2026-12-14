@@ -404,12 +404,12 @@ test('extractVersNummersUitTitel en filterVerzenUitVolledigLied halen exact domi
     assert.strictEqual(res.alleBlokken.length, 5);
     assert.deepStrictEqual(res.gevondenVerzen, [1, 3, 5]);
     assert.deepStrictEqual(res.ontbrekendeVerzen, []);
-    assert.ok(res.gefilterdeTekst.includes('1. Eerste couplet'));
-    assert.ok(!res.gefilterdeTekst.includes('2. Tweede couplet'));
-    assert.ok(res.gefilterdeTekst.includes('3. Derde couplet'));
-    assert.ok(!res.gefilterdeTekst.includes('4. Vierde couplet'));
-    assert.ok(res.gefilterdeTekst.includes('5. Vijfde couplet'));
-    assert.ok(res.opgeschoondeVolledigeTekst.includes('2. Tweede couplet'), 'Volledige tekst voor database moet alle 5 coupletten bewaren');
+    assert.ok(res.gefilterdeTekst.includes('1.\nEerste couplet'));
+    assert.ok(!res.gefilterdeTekst.includes('Tweede couplet'));
+    assert.ok(res.gefilterdeTekst.includes('3.\nDerde couplet'));
+    assert.ok(!res.gefilterdeTekst.includes('Vierde couplet'));
+    assert.ok(res.gefilterdeTekst.includes('5.\nVijfde couplet'));
+    assert.ok(res.opgeschoondeVolledigeTekst.includes('2.\nTweede couplet'), 'Volledige tekst voor database moet alle 5 coupletten bewaren');
 });
 
 test('BijbelRef valideert & normaliseert Nederlandse schrijfwijzen, 1-hoofdstuk boeken en hoofdstuk-overschrijding', () => {
@@ -450,6 +450,17 @@ test('AI-import Stap 2 laat gebruiker herkende liederen, typen en versnummers di
     assert.ok(html.includes('window.renderImportStap2Kaarten'), 'renderImportStap2Kaarten ontbreekt');
     assert.ok(html.includes('window.toggleImportItemBewerken'), 'toggleImportItemBewerken ontbreekt');
     assert.ok(html.includes('window.slaImportItemBewerkingOp'), 'slaImportItemBewerkingOp ontbreekt');
+});
+
+test('Liedbundels Online formaat (111:1 + witregel + de_aarde) wordt exact omgezet naar 1.\\n...', () => {
+    const lboInput = '111:1\r\n\r\nNu daagt het in het oosten,\r\nhet licht schijnt overal:\r\n\r\n111:2\r\n\r\nDe duisternis gaat wijken\r\nen van de_aarde verheven.';
+    const verwacht = '1.\nNu daagt het in het oosten,\nhet licht schijnt overal:\n\n2.\nDe duisternis gaat wijken\nen van de aarde verheven.';
+    assert.strictEqual(liturgieImport.normaliseerLiedTekstKopjes(lboInput), verwacht);
+
+    // Multi-lied plaksel met titel-hint pakt alleen het gezochte lied (111)
+    const multiInput = '109:1\n\nHoe zal ik U ontvangen\n\n111:1\n\nNu daagt het in het oosten\n\n111:2\n\nDe duisternis gaat wijken\n\n426:1\n\nEeuwig Woord';
+    const alleen111 = liturgieImport.normaliseerLiedTekstKopjes(multiInput, 'Weerklank Lied 111: 1, 2');
+    assert.strictEqual(alleen111, '1.\nNu daagt het in het oosten\n\n2.\nDe duisternis gaat wijken');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);

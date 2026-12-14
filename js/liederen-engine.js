@@ -110,6 +110,9 @@
         }
 
         let schoon = volledigeTekst.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+        if (typeof root.normaliseerLiedTekstKopjes === 'function') {
+            schoon = root.normaliseerLiedTekstKopjes(schoon);
+        }
         // Zorg dat genummerde coupletten zonder dubbele witregel toch netjes gesplitst worden
         schoon = schoon.replace(/([^\n])\n(?=(?:vers|couplet|vs\.?)\s*\d+\b|\d+\s*[.):]\s|\d+\s*$)/gim, '$1\n\n');
         // Normaliseer kopjes zoals "Vers 1\nTekst" naar "1.\nTekst" of behoud losse blokken
