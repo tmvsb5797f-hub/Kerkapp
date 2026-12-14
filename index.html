@@ -7272,7 +7272,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         overlay.innerHTML =
             `<style>
                 #meeleesFloatingDock{transition:padding .36s cubic-bezier(.34,1.35,.64,1),box-shadow .3s ease,background-color .25s ease}
-                #meeleesDockZoomWrap{display:inline-flex;align-items:center;overflow:hidden;max-width:155px;opacity:1;transform:translateX(0) scale(1);transform-origin:right center;transition:max-width .38s cubic-bezier(.34,1.35,.64,1),opacity .22s ease,transform .34s cubic-bezier(.34,1.35,.64,1),margin-right .34s cubic-bezier(.34,1.35,.64,1)}
+                #meeleesDockZoomWrap{display:inline-flex;align-items:center;overflow:hidden;max-width:210px;opacity:1;transform:translateX(0) scale(1);transform-origin:right center;transition:max-width .38s cubic-bezier(.34,1.35,.64,1),opacity .22s ease,transform .34s cubic-bezier(.34,1.35,.64,1),margin-right .34s cubic-bezier(.34,1.35,.64,1)}
                 #meeleesFloatingDock.meelees-dock-collapsed #meeleesDockZoomWrap{max-width:0;opacity:0;transform:translateX(14px) scale(.6);margin-right:0;pointer-events:none}
                 #meeleesFloatingDock.meelees-dock-collapsed{padding:4px!important}
             </style>` +
@@ -7294,14 +7294,14 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                     `<div style="padding:8px 16px 24px">${kaarten}</div>` +
                     `<div style="text-align:center;padding:0 20px 20px;font-size:11px;color:${th.voettekst}">Meelezen via Liturgie Assistent<br><span style="font-size:10px;opacity:0.85;margin-top:3px;display:block">Application made by Sem</span></div>` +
                 `</div>` +
-                `<div id="meeleesFloatingDock" style="position:fixed;right:16px;bottom:max(18px, env(safe-area-inset-bottom, 16px));z-index:99999;display:inline-flex;align-items:center;padding:5px 7px;border-radius:9999px;background:${dockBg};color:${dockColor};border:1px solid ${dockBorder};box-shadow:0 8px 24px rgba(0,0,0,0.2);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);user-select:none;">` +
-                    `<div id="meeleesDockZoomWrap" style="margin-right:2px;">` +
-                        `<button type="button" onclick="window.wijzigMeeleesFontSize(-10)" title="Tekst verkleinen" style="background:transparent;border:none;cursor:pointer;font-size:12px;font-weight:800;color:${dockColor};padding:5px 8px;border-radius:9999px;-webkit-tap-highlight-color:transparent;flex-shrink:0;${meeleesZoom <= 80 ? 'opacity:0.35;pointer-events:none;' : ''}">A-</button>` +
-                        `<span style="font-size:10px;font-weight:700;opacity:0.7;min-width:32px;text-align:center;flex-shrink:0;">${meeleesZoom}%</span>` +
-                        `<button type="button" onclick="window.wijzigMeeleesFontSize(10)" title="Tekst vergroten" style="background:transparent;border:none;cursor:pointer;font-size:14px;font-weight:800;color:${dockColor};padding:5px 8px;border-radius:9999px;-webkit-tap-highlight-color:transparent;flex-shrink:0;${meeleesZoom >= 200 ? 'opacity:0.35;pointer-events:none;' : ''}">A+</button>` +
-                        `<span style="opacity:0.2;padding:0 2px;flex-shrink:0;">|</span>` +
+                `<div id="meeleesFloatingDock" style="position:fixed;right:16px;bottom:max(20px, env(safe-area-inset-bottom, 18px));z-index:99999;display:inline-flex;align-items:center;padding:5px 8px;border-radius:9999px;background:${dockBg};color:${dockColor};border:1px solid ${dockBorder};box-shadow:0 10px 28px rgba(0,0,0,0.28);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);user-select:none;">` +
+                    `<div id="meeleesDockZoomWrap" style="margin-right:4px;">` +
+                        `<button type="button" onclick="window.wijzigMeeleesFontSize(-10)" title="Tekst verkleinen" style="background:transparent;border:none;cursor:pointer;font-size:15px;font-weight:800;color:${dockColor};padding:10px 12px;border-radius:9999px;-webkit-tap-highlight-color:transparent;flex-shrink:0;${meeleesZoom <= 80 ? 'opacity:0.35;pointer-events:none;' : ''}">A-</button>` +
+                        `<span style="font-size:12px;font-weight:700;opacity:0.78;min-width:38px;text-align:center;flex-shrink:0;">${meeleesZoom}%</span>` +
+                        `<button type="button" onclick="window.wijzigMeeleesFontSize(10)" title="Tekst vergroten" style="background:transparent;border:none;cursor:pointer;font-size:17px;font-weight:800;color:${dockColor};padding:10px 12px;border-radius:9999px;-webkit-tap-highlight-color:transparent;flex-shrink:0;${meeleesZoom >= 200 ? 'opacity:0.35;pointer-events:none;' : ''}">A+</button>` +
+                        `<span style="opacity:0.22;padding:0 3px;flex-shrink:0;">|</span>` +
                     `</div>` +
-                    `<button type="button" id="meeleesDruppelBtn" onclick="window.klikMeeleesDruppel()" title="Terug naar boven" style="width:34px;height:34px;border-radius:9999px;background:transparent;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;color:${dockColor};-webkit-tap-highlight-color:transparent;flex-shrink:0;">↑</button>` +
+                    `<button type="button" id="meeleesDruppelBtn" onclick="window.klikMeeleesDruppel()" title="Terug naar boven" style="width:48px;height:48px;border-radius:9999px;background:transparent;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;line-height:1;color:${dockColor};-webkit-tap-highlight-color:transparent;flex-shrink:0;">↑</button>` +
                 `</div>` +
             `</div>`;
 
