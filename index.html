@@ -7024,12 +7024,13 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         }
     };
 
-    function formatteerMeeleesZangHtml(tekst, zoomFactor, th, isDark) {
+    function formatteerMeeleesZangHtml(tekst, zoomFactor, th, isDark, fallbackVerzen) {
         const blokken = tekst.split(/\n[ \t]*\n+/).map(b => b.trim()).filter(Boolean);
         const pillBg = isDark ? 'rgba(125,211,252,0.16)' : `${th.headerKleur}1F`;
         const pillColor = th.headerKleur;
+        const verzenArr = Array.isArray(fallbackVerzen) ? fallbackVerzen : [];
         return `<div style="font-size:${Math.round(15 * zoomFactor)}px;line-height:1.68;letter-spacing:-0.01em;color:${th.kaartTekst};margin-top:10px;display:flex;flex-direction:column;gap:14px;">` +
-            blokken.map(blok => {
+            blokken.map((blok, bIdx) => {
                 const regels = blok.split('\n');
                 const m = regels[0].trim().match(/^(?:(?:vers|couplet|vs\.?)\s*)?(\d{1,2})\.?\s*(.*)$/i);
                 if (m) {
@@ -7038,6 +7039,12 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                     return `<div style="display:flex;align-items:flex-start;gap:10px;">` +
                         `<span style="display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:9999px;background:${pillBg};color:${pillColor};font-size:11px;font-weight:800;margin-top:2px;flex-shrink:0;user-select:none;">${escapeHtml(nr)}</span>` +
                         `<div style="white-space:pre-line;flex:1;min-width:0;">${formatteerMarkdownVoorHtml(rest)}</div>` +
+                    `</div>`;
+                }
+                if (verzenArr[bIdx] != null) {
+                    return `<div style="display:flex;align-items:flex-start;gap:10px;">` +
+                        `<span style="display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:9999px;background:${pillBg};color:${pillColor};font-size:11px;font-weight:800;margin-top:2px;flex-shrink:0;user-select:none;">${escapeHtml(verzenArr[bIdx])}</span>` +
+                        `<div style="white-space:pre-line;flex:1;min-width:0;">${formatteerMarkdownVoorHtml(blok)}</div>` +
                     `</div>`;
                 }
                 return `<div style="white-space:pre-line;">${formatteerMarkdownVoorHtml(blok)}</div>`;
@@ -7197,15 +7204,20 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                         }).join('') +
                         `</div>`;
                 } else if (it.type === 'Zang') {
-                    opgemaakteTekstHtml = formatteerMeeleesZangHtml(tekst, zoomFactor, th, isDarkLeesmodus);
+                    const fallbackV = (Array.isArray(it.geselecteerdeVerzen) && it.geselecteerdeVerzen.length > 0)
+                        ? it.geselecteerdeVerzen
+                        : ((typeof window.extractVersNummersUitTitel === 'function') ? window.extractVersNummersUitTitel(it.titel || '') : []);
+                    opgemaakteTekstHtml = formatteerMeeleesZangHtml(tekst, zoomFactor, th, isDarkLeesmodus || themaId === 'kerst', fallbackV);
                 } else {
                     opgemaakteTekstHtml = `<div style="font-size:${Math.round(15 * zoomFactor)}px;line-height:1.68;letter-spacing:-0.01em;color:${th.kaartTekst};white-space:pre-line;margin-top:8px;text-align:${it.align || 'left'}">${formatteerMarkdownVoorHtml(tekst)}</div>`;
                 }
             }
 
+            const rawKaartTitel = (it.titel || '').trim();
+            const netteKaartTitel = rawKaartTitel ? (rawKaartTitel.charAt(0).toUpperCase() + rawKaartTitel.slice(1)) : '';
             kaarten += `<div id="${kaartId}" style="background:${th.kaartBg};border-radius:20px;padding:16px 18px;margin:12px 0;box-shadow:0 4px 16px ${th.schaduw};border:1px solid ${th.divider};backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)">` +
                 (label ? `<div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:${th.headerKleur};margin-bottom:3px">${escapeHtml(label)}</div>` : '') +
-                `<div style="font-size:${Math.round(17 * zoomFactor)}px;font-weight:700;color:${th.kaartTitel}">${escapeHtml(it.titel || '')}</div>` +
+                `<div style="font-size:${Math.round(17 * zoomFactor)}px;font-weight:700;color:${th.kaartTitel}">${escapeHtml(netteKaartTitel)}</div>` +
                 fotoHtml +
                 opgemaakteTekstHtml +
                 `</div>`;
@@ -7285,9 +7297,8 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                         (data.datum ? `<div style="font-size:21px;font-weight:800;color:${th.titelKleur};margin-top:2px">${escapeHtml(data.datum)}</div>` : '') +
                         (data.voorganger ? `<div style="font-size:13px;font-weight:500;color:${th.subKleur};margin-top:2px">${escapeHtml(data.voorganger)}</div>` : '') +
                         `<div style="display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;background:${th.kaartBg};border:1px solid ${th.divider};padding:4px 12px;border-radius:20px;box-shadow:0 2px 8px ${th.schaduw};user-select:none">` +
-                            `<button type="button" onclick="window.toggleMeeleesDarkMode()" style="background:transparent;border:none;cursor:pointer;font-size:12px;font-weight:700;color:${isDarkLeesmodus ? '#fde68a' : th.kaartTitel};padding:3px 6px;border-radius:10px;-webkit-tap-highlight-color:transparent;">${isDarkLeesmodus ? '☀️ Licht' : '🌙 Donker'}</button>` +
-                            `<span style="opacity:0.25;color:${th.subKleur}">|</span>` +
-                            `<button type="button" id="meeleesWakeBtn" onclick="window.toggleMeeleesWakeLock()" style="background:transparent;border:none;cursor:pointer;font-size:12px;font-weight:700;color:${window._meeleesWakeActief ? (isDarkLeesmodus ? '#4ade80' : '#15803d') : th.subKleur};padding:3px 6px;border-radius:10px;-webkit-tap-highlight-color:transparent;">${window._meeleesWakeActief ? '☀️ Aan ✓' : '☀️ Scherm aan'}</button>` +
+                            (themaId !== 'kerst' ? `<button type="button" onclick="window.toggleMeeleesDarkMode()" style="background:transparent;border:none;cursor:pointer;font-size:12px;font-weight:700;color:${isDarkLeesmodus ? '#fde68a' : th.kaartTitel};padding:3px 6px;border-radius:10px;-webkit-tap-highlight-color:transparent;">${isDarkLeesmodus ? '☀️ Licht' : '🌙 Donker'}</button><span style="opacity:0.25;color:${th.subKleur}">|</span>` : '') +
+                            `<button type="button" id="meeleesWakeBtn" onclick="window.toggleMeeleesWakeLock()" style="background:transparent;border:none;cursor:pointer;font-size:12px;font-weight:700;color:${window._meeleesWakeActief ? (isDonkerScherm ? '#4ade80' : '#15803d') : th.subKleur};padding:3px 6px;border-radius:10px;-webkit-tap-highlight-color:transparent;">${window._meeleesWakeActief ? '☀️ Aan ✓' : '☀️ Scherm aan'}</button>` +
                         `</div>` +
                     `</div>` +
                     jumpBarHtml +
