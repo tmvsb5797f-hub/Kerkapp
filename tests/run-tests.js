@@ -521,5 +521,15 @@ test('Garantie: GEEN AI-generatie van liedteksten of Bijbelteksten in de hele ap
     assert.ok(parsedLokaal.some(x => x.type === 'Schriftlezing' && x.titel === 'Mattheüs 5:1-16 (HSV)'), 'Matteus 5 vers 1 t/m 16 moet herkend worden');
 });
 
+test('Mobiele meelees-weergave bevat druppel-pil (A-/A+ tot 200%), donkere modus, Wake Lock, sprong-pills en Preek-label', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes('id="meeleesFloatingDock"'), 'meeleesFloatingDock druppel-pil ontbreekt');
+    assert.ok(html.includes('window.klikMeeleesDruppel'), 'klikMeeleesDruppel handler ontbreekt');
+    assert.ok(html.includes('window.toggleMeeleesDarkMode'), 'Donkere zaalmodus toggle ontbreekt');
+    assert.ok(html.includes('window.toggleMeeleesWakeLock'), 'Wake Lock toggle ontbreekt');
+    assert.ok(html.includes("'Vrij': '📝 Preek / Mededeling'"), 'Netjes Preek/Mededeling label ontbreekt');
+    assert.ok(html.includes('Math.min(200, zoom + delta)'), 'Grootletterstand tot 200% ontbreekt');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

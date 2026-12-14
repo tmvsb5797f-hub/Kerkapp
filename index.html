@@ -6895,11 +6895,105 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         }
     }
 
+    // --- MEELEES HELPERS: DONKERE ZAALMODUS, WAKE LOCK & VLOEIBARE DRUPPEL-PIL ---
+    window._meeleesWakeLock = null;
+    window._meeleesWakeActief = false;
+
+    window.toggleMeeleesDarkMode = function() {
+        const cur = localStorage.getItem('meeleesDark') === '1';
+        localStorage.setItem('meeleesDark', cur ? '0' : '1');
+        if (window._huidigeMeeleesData && window._huidigeMeeleesOverlay) {
+            const scrollPos = window._huidigeMeeleesOverlay.scrollTop || window.scrollY || 0;
+            renderMeelees(window._huidigeMeeleesData, window._huidigeMeeleesOverlay);
+            try { window._huidigeMeeleesOverlay.scrollTop = scrollPos; } catch (e) {}
+        }
+    };
+
+    window.toggleMeeleesWakeLock = async function() {
+        if (window._meeleesWakeActief) {
+            window._meeleesWakeActief = false;
+            try { if (window._meeleesWakeLock) await window._meeleesWakeLock.release(); } catch (e) {}
+            window._meeleesWakeLock = null;
+        } else {
+            window._meeleesWakeActief = true;
+            try {
+                if ('wakeLock' in navigator && navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+                    window._meeleesWakeLock = await navigator.wakeLock.request('screen');
+                    window._meeleesWakeLock.addEventListener('release', () => { window._meeleesWakeLock = null; });
+                }
+            } catch (e) {}
+        }
+        const btn = document.getElementById('meeleesWakeBtn');
+        if (btn) {
+            const isDark = localStorage.getItem('meeleesDark') === '1';
+            btn.textContent = window._meeleesWakeActief ? '☀️ Aan ✓' : '☀️ Scherm aan';
+            btn.style.color = window._meeleesWakeActief ? (isDark ? '#4ade80' : '#15803d') : (isDark ? '#a1a1aa' : '');
+        }
+    };
+
+    document.addEventListener('visibilitychange', async () => {
+        if (document.visibilityState === 'visible' && window._meeleesWakeActief && !window._meeleesWakeLock) {
+            try {
+                if ('wakeLock' in navigator && navigator.wakeLock) {
+                    window._meeleesWakeLock = await navigator.wakeLock.request('screen');
+                }
+            } catch (e) {}
+        }
+    });
+
+    window.meeleesJumpTo = function(kaartId) {
+        const target = document.getElementById(kaartId);
+        const overlay = window._huidigeMeeleesOverlay;
+        if (!target) return;
+        if (overlay && overlay.scrollHeight > overlay.clientHeight + 20) {
+            overlay.scrollTo({ top: Math.max(0, target.offsetTop - 58), behavior: 'smooth' });
+        } else {
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    };
+
+    window.klikMeeleesDruppel = function() {
+        const dock = document.getElementById('meeleesFloatingDock');
+        if (!dock) return;
+        if (dock.classList.contains('meelees-dock-collapsed')) {
+            dock.classList.remove('meelees-dock-collapsed');
+            return;
+        }
+        const overlay = window._huidigeMeeleesOverlay;
+        if (overlay && overlay.scrollTop > 0) {
+            overlay.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    };
+
+    function formatteerMeeleesZangHtml(tekst, zoomFactor, th, isDark) {
+        const blokken = tekst.split(/\n[ \t]*\n+/).map(b => b.trim()).filter(Boolean);
+        const pillBg = isDark ? 'rgba(125,211,252,0.16)' : `${th.headerKleur}1F`;
+        const pillColor = th.headerKleur;
+        return `<div style="font-size:${Math.round(15 * zoomFactor)}px;line-height:1.68;letter-spacing:-0.01em;color:${th.kaartTekst};margin-top:10px;display:flex;flex-direction:column;gap:14px;">` +
+            blokken.map(blok => {
+                const regels = blok.split('\n');
+                const m = regels[0].trim().match(/^(?:(?:vers|couplet|vs\.?)\s*)?(\d{1,2})\.?\s*(.*)$/i);
+                if (m) {
+                    const nr = m[1];
+                    const rest = [m[2], ...regels.slice(1)].filter(r => r && r.trim()).join('\n');
+                    return `<div style="display:flex;align-items:flex-start;gap:10px;">` +
+                        `<span style="display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:9999px;background:${pillBg};color:${pillColor};font-size:11px;font-weight:800;margin-top:2px;flex-shrink:0;user-select:none;">${escapeHtml(nr)}</span>` +
+                        `<div style="white-space:pre-line;flex:1;min-width:0;">${formatteerMarkdownVoorHtml(rest)}</div>` +
+                    `</div>`;
+                }
+                return `<div style="white-space:pre-line;">${formatteerMarkdownVoorHtml(blok)}</div>`;
+            }).join('') +
+        `</div>`;
+    }
+
     function renderMeelees(data, overlay) {
         window._huidigeMeeleesData = data;
         window._huidigeMeeleesOverlay = overlay;
         const meeleesZoom = parseInt(localStorage.getItem('meeleesZoom') || '100', 10);
         const zoomFactor = meeleesZoom / 100;
+        const isDarkLeesmodus = localStorage.getItem('meeleesDark') === '1';
 
         if (data && data.customThema && data.customThema.svg) {
             const veiligeSvg = window.sanitizeBannerSvg ? window.sanitizeBannerSvg(data.customThema.svg) : data.customThema.svg;
@@ -6908,7 +7002,21 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             }
         }
         const themaId = (data.thema || window.getActiefMeeleesThema()).toLowerCase();
-        const th = MEELEES_THEMAS[themaId] || MEELEES_THEMAS.standaard;
+        const baseTh = MEELEES_THEMAS[themaId] || MEELEES_THEMAS.standaard;
+        const th = isDarkLeesmodus ? {
+            ...baseTh,
+            bg: 'linear-gradient(180deg, #16181d 0%, #101216 100%)',
+            metaKleur: '#16181d',
+            headerKleur: '#7dd3fc',
+            titelKleur: '#f4f4f5',
+            subKleur: '#a1a1aa',
+            kaartBg: 'rgba(28,30,36,0.96)',
+            kaartTitel: '#f4f4f5',
+            kaartTekst: '#d4d4d8',
+            divider: 'rgba(255,255,255,0.1)',
+            schaduw: 'rgba(0,0,0,0.45)',
+            voettekst: '#71717a'
+        } : baseTh;
         const metaKleur = th.metaKleur || (th.bg && th.bg.match(/#[a-fA-F0-9]{6}/)?.[0]) || '#ffd9a0';
 
         // Synchroniseer HTML, body en overlay styling zodat status bar en bottom bar op iOS direct meekleuren
@@ -6934,19 +7042,23 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             metaStatusBar.name = 'apple-mobile-web-app-status-bar-style';
             document.head.appendChild(metaStatusBar);
         }
-        metaStatusBar.setAttribute('content', (themaId === 'kerst') ? 'black-translucent' : 'default');
+        metaStatusBar.setAttribute('content', (isDarkLeesmodus || themaId === 'kerst') ? 'black-translucent' : 'default');
 
-        const typeLabel = { 'Zang': '♪ Zang', 'Schriftlezing': '📖 Schriftlezing', 'Collecte': '🪙 Collecte', 'QR': '🪙 Collecte', 'Leeg': '' };
+        const typeLabel = { 'Zang': '♪ Zang', 'Schriftlezing': '📖 Schriftlezing', 'Vrij': '📝 Preek / Mededeling', 'Collecte': '🪙 Collecte', 'QR': '🪙 Collecte', 'Leeg': '' };
         let kaarten = '';
+        const jumpPills = [];
         let heeftCollecteInItems = false;
 
-        (data.items || []).forEach(it => {
+        (data.items || []).forEach((it, idx) => {
             if (it.type === 'Leeg') { 
                 kaarten += `<div style="height:1px;background:${th.divider};margin:10px 40px"></div>`; 
                 return; 
             }
+            const kaartId = `meelees-kaart-${idx}`;
+
             if (it.type === 'Collecte' || it.type === 'QR') {
                 heeftCollecteInItems = true;
+                jumpPills.push({ id: kaartId, label: '🪙 Collecte' });
                 const doelTekst = it.omschrijving || (it.titel ? it.titel.replace(/^Collecte\s*/i, '').replace(/[()]/g, '').trim() : '');
                 const rawTikkieUrl = it.qrUrl || data.collecte?.url || '';
                 const tikkieUrl = (window.isVeiligeHttpsUrl && window.isVeiligeHttpsUrl(rawTikkieUrl)) ? rawTikkieUrl.trim() : '';
@@ -6955,7 +7067,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 const gemeenteNaam = data.gemeente || 'Bethelkerk Maassluis';
 
                 kaarten += `
-                <div style="background:${th.kaartBg};border-radius:22px;padding:20px;margin:16px 0;box-shadow:0 6px 20px ${th.schaduw};backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid ${th.divider}">
+                <div id="${kaartId}" style="background:${th.kaartBg};border-radius:22px;padding:20px;margin:16px 0;box-shadow:0 6px 20px ${th.schaduw};backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid ${th.divider}">
                     <div style="font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:${th.headerKleur};margin-bottom:4px;display:flex;align-items:center;gap:4px">
                         <span>🪙</span> <span>Collecte</span>
                     </div>
@@ -6990,13 +7102,27 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 return;
             }
 
-            const label = typeLabel[it.type] || it.type || '';
+            // Korte label voor de sprong-pill
+            const rawKort = (it.titel || '').replace(/\s*\(HSV\)\s*/gi, '').replace(/:.*$/, '').trim();
+            const kortLabel = rawKort
+                .replace(/^Weerklank\s+Lied\s+/i, 'Lw ')
+                .replace(/^Weerklank\s+Psalm\s+/i, 'Pw ')
+                .replace(/^Psalm\s+/i, 'Ps ')
+                .replace(/^Opwekking\s+/i, 'Opw ')
+                .replace(/^Op\s+Toonhoogte\s+/i, 'OTH ')
+                .slice(0, 18);
+            const pillIcon = it.type === 'Zang' ? '♪' : (it.type === 'Schriftlezing' ? '📖' : '📝');
+            if (kortLabel) jumpPills.push({ id: kaartId, label: `${pillIcon} ${kortLabel}` });
+
+            const label = (it.type in typeLabel) ? typeLabel[it.type] : (it.type || '');
             const tekst = (it.tekst || '').trim();
+            const fotoHtml = (it.foto && (it.foto.startsWith('data:image/') || (window.isVeiligeHttpsUrl && window.isVeiligeHttpsUrl(it.foto))))
+                ? `<div style="margin-top:10px;border-radius:14px;overflow:hidden;"><img src="${it.foto}" alt="${escapeHtml(it.titel || '')}" style="width:100%;height:auto;max-height:320px;object-fit:contain;display:block;border-radius:14px;"/></div>`
+                : '';
 
             let opgemaakteTekstHtml = '';
             if (tekst) {
                 if (it.type === 'Schriftlezing') {
-                    // Bijbelverzen met ademruimte (1.72 line-height) en subtiele versnummering (YouVersion stijl)
                     const regels = tekst.split('\n').map(r => r.trim()).filter(Boolean);
                     opgemaakteTekstHtml = `<div style="font-size:${Math.round(15 * zoomFactor)}px;line-height:1.72;color:${th.kaartTekst};margin-top:8px;text-align:${it.align || 'left'}">` +
                         regels.map(r => {
@@ -7007,15 +7133,17 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                             return `<p style="margin:0 0 10px 0;">${formatteerMarkdownVoorHtml(r)}</p>`;
                         }).join('') +
                         `</div>`;
+                } else if (it.type === 'Zang') {
+                    opgemaakteTekstHtml = formatteerMeeleesZangHtml(tekst, zoomFactor, th, isDarkLeesmodus);
                 } else {
-                    // Liederen en andere items: comfortabele regelafstand (1.68) en duidelijke coupletspatiëring
                     opgemaakteTekstHtml = `<div style="font-size:${Math.round(15 * zoomFactor)}px;line-height:1.68;letter-spacing:-0.01em;color:${th.kaartTekst};white-space:pre-line;margin-top:8px;text-align:${it.align || 'left'}">${formatteerMarkdownVoorHtml(tekst)}</div>`;
                 }
             }
 
-            kaarten += `<div style="background:${th.kaartBg};border-radius:20px;padding:16px 18px;margin:12px 0;box-shadow:0 4px 16px ${th.schaduw};backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)">` +
+            kaarten += `<div id="${kaartId}" style="background:${th.kaartBg};border-radius:20px;padding:16px 18px;margin:12px 0;box-shadow:0 4px 16px ${th.schaduw};border:1px solid ${th.divider};backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)">` +
                 (label ? `<div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:${th.headerKleur};margin-bottom:3px">${escapeHtml(label)}</div>` : '') +
                 `<div style="font-size:${Math.round(17 * zoomFactor)}px;font-weight:700;color:${th.kaartTitel}">${escapeHtml(it.titel || '')}</div>` +
+                fotoHtml +
                 opgemaakteTekstHtml +
                 `</div>`;
         });
@@ -7028,8 +7156,9 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             const rawQrImg2 = data.collecte.qrData || '';
             const qrAfbeelding = (rawQrImg2.startsWith('data:image/') || (window.isVeiligeHttpsUrl && window.isVeiligeHttpsUrl(rawQrImg2))) ? rawQrImg2 : '';
             const gemeenteNaam = data.gemeente || 'Bethelkerk Maassluis';
+            jumpPills.push({ id: 'meelees-kaart-collecte-auto', label: '🪙 Collecte' });
             kaarten += `
-            <div style="background:${th.kaartBg};border-radius:22px;padding:20px;margin:16px 0;box-shadow:0 6px 20px ${th.schaduw};backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid ${th.divider}">
+            <div id="meelees-kaart-collecte-auto" style="background:${th.kaartBg};border-radius:22px;padding:20px;margin:16px 0;box-shadow:0 6px 20px ${th.schaduw};backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid ${th.divider}">
                 <div style="font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:${th.headerKleur};margin-bottom:4px;display:flex;align-items:center;gap:4px">
                     <span>🪙</span> <span>Collecte</span>
                 </div>
@@ -7063,30 +7192,76 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             </div>`;
         }
 
+        const jumpBarBg = isDarkLeesmodus ? 'rgba(16,18,22,0.88)' : 'rgba(255,255,255,0.68)';
+        const jumpBarHtml = jumpPills.length > 1
+            ? `<div style="position:sticky;top:0;z-index:20;padding:8px 16px;background:${jumpBarBg};backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);">` +
+                `<div class="no-scrollbar" style="display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;">` +
+                    jumpPills.map(p => `<button type="button" onclick="window.meeleesJumpTo('${p.id}')" style="background:${th.kaartBg};border:1px solid ${th.divider};color:${th.kaartTitel};font-size:12px;font-weight:700;padding:5px 12px;border-radius:9999px;cursor:pointer;flex-shrink:0;-webkit-tap-highlight-color:transparent;">${escapeHtml(p.label)}</button>`).join('') +
+                `</div>` +
+              `</div>`
+            : '';
+
+        const dockBg = isDarkLeesmodus ? 'rgba(34,36,44,0.92)' : 'rgba(255,255,255,0.92)';
+        const dockColor = isDarkLeesmodus ? '#f4f4f5' : th.kaartTitel;
+        const dockBorder = isDarkLeesmodus ? 'rgba(255,255,255,0.15)' : th.divider;
+
         overlay.innerHTML =
-            `<div style="min-height:100vh;background:${th.bg};font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;padding-top:env(safe-area-inset-top, 0px);padding-bottom:max(36px, env(safe-area-inset-bottom, 24px));">` +
+            `<style>
+                #meeleesFloatingDock{transition:padding .36s cubic-bezier(.34,1.35,.64,1),box-shadow .3s ease,background-color .25s ease}
+                #meeleesDockZoomWrap{display:inline-flex;align-items:center;overflow:hidden;max-width:155px;opacity:1;transform:translateX(0) scale(1);transform-origin:right center;transition:max-width .38s cubic-bezier(.34,1.35,.64,1),opacity .22s ease,transform .34s cubic-bezier(.34,1.35,.64,1),margin-right .34s cubic-bezier(.34,1.35,.64,1)}
+                #meeleesFloatingDock.meelees-dock-collapsed #meeleesDockZoomWrap{max-width:0;opacity:0;transform:translateX(14px) scale(.6);margin-right:0;pointer-events:none}
+                #meeleesFloatingDock.meelees-dock-collapsed{padding:4px!important}
+            </style>` +
+            `<div style="min-height:100vh;background:${th.bg};font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;padding-top:env(safe-area-inset-top, 0px);padding-bottom:max(76px, env(safe-area-inset-bottom, 56px));">` +
                 `<div style="max-width:460px;margin:0 auto">` +
-                    `<div style="border-radius:0 0 26px 26px;overflow:hidden;box-shadow:0 8px 24px ${th.schaduw}">` + meeleesSceneSVG(themaId) + `</div>` +
-                    `<div style="text-align:center;padding:18px 20px 4px">` +
+                    `<div style="border-radius:0 0 26px 26px;overflow:hidden;box-shadow:0 8px 24px ${th.schaduw};opacity:${isDarkLeesmodus ? '0.55' : '1'}">` + meeleesSceneSVG(themaId) + `</div>` +
+                    `<div style="text-align:center;padding:18px 20px 6px">` +
                         `<div style="font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:${th.headerKleur}">Liturgie · ${escapeHtml(th.naam)}</div>` +
                         (data.gemeente ? `<div style="font-size:12px;font-weight:700;color:${th.subKleur};margin-top:2px;letter-spacing:.02em">${escapeHtml(data.gemeente)}</div>` : '') +
                         (data.datum ? `<div style="font-size:21px;font-weight:800;color:${th.titelKleur};margin-top:2px">${escapeHtml(data.datum)}</div>` : '') +
                         (data.voorganger ? `<div style="font-size:13px;font-weight:500;color:${th.subKleur};margin-top:2px">${escapeHtml(data.voorganger)}</div>` : '') +
-                        `<div style="display:inline-flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;background:${th.kaartBg};border:1px solid ${th.divider};padding:3px 10px;border-radius:20px;box-shadow:0 2px 8px ${th.schaduw};user-select:none">` +
-                            `<button type="button" onclick="window.wijzigMeeleesFontSize(-10)" title="Tekst verkleinen" style="background:transparent;border:none;cursor:pointer;font-size:12px;font-weight:700;color:${th.kaartTitel};padding:3px 8px;border-radius:12px;-webkit-tap-highlight-color:transparent;transition:opacity 0.15s;${meeleesZoom <= 80 ? 'opacity:0.35;pointer-events:none;' : ''}">A-</button>` +
-                            `<span style="font-size:11px;font-weight:700;color:${th.subKleur};min-width:38px;text-align:center">${meeleesZoom}%</span>` +
-                            `<button type="button" onclick="window.wijzigMeeleesFontSize(10)" title="Tekst vergroten" style="background:transparent;border:none;cursor:pointer;font-size:15px;font-weight:700;color:${th.kaartTitel};padding:3px 8px;border-radius:12px;-webkit-tap-highlight-color:transparent;transition:opacity 0.15s;${meeleesZoom >= 160 ? 'opacity:0.35;pointer-events:none;' : ''}">A+</button>` +
+                        `<div style="display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;background:${th.kaartBg};border:1px solid ${th.divider};padding:4px 12px;border-radius:20px;box-shadow:0 2px 8px ${th.schaduw};user-select:none">` +
+                            `<button type="button" onclick="window.toggleMeeleesDarkMode()" style="background:transparent;border:none;cursor:pointer;font-size:12px;font-weight:700;color:${isDarkLeesmodus ? '#fde68a' : th.kaartTitel};padding:3px 6px;border-radius:10px;-webkit-tap-highlight-color:transparent;">${isDarkLeesmodus ? '☀️ Licht' : '🌙 Donker'}</button>` +
+                            `<span style="opacity:0.25;color:${th.subKleur}">|</span>` +
+                            `<button type="button" id="meeleesWakeBtn" onclick="window.toggleMeeleesWakeLock()" style="background:transparent;border:none;cursor:pointer;font-size:12px;font-weight:700;color:${window._meeleesWakeActief ? (isDarkLeesmodus ? '#4ade80' : '#15803d') : th.subKleur};padding:3px 6px;border-radius:10px;-webkit-tap-highlight-color:transparent;">${window._meeleesWakeActief ? '☀️ Aan ✓' : '☀️ Scherm aan'}</button>` +
                         `</div>` +
                     `</div>` +
+                    jumpBarHtml +
                     `<div style="padding:8px 16px 24px">${kaarten}</div>` +
                     `<div style="text-align:center;padding:0 20px 20px;font-size:11px;color:${th.voettekst}">Meelezen via Liturgie Assistent<br><span style="font-size:10px;opacity:0.85;margin-top:3px;display:block">Application made by Sem</span></div>` +
                 `</div>` +
+                `<div id="meeleesFloatingDock" style="position:fixed;right:16px;bottom:max(18px, env(safe-area-inset-bottom, 16px));z-index:99999;display:inline-flex;align-items:center;padding:5px 7px;border-radius:9999px;background:${dockBg};color:${dockColor};border:1px solid ${dockBorder};box-shadow:0 8px 24px rgba(0,0,0,0.2);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);user-select:none;">` +
+                    `<div id="meeleesDockZoomWrap" style="margin-right:2px;">` +
+                        `<button type="button" onclick="window.wijzigMeeleesFontSize(-10)" title="Tekst verkleinen" style="background:transparent;border:none;cursor:pointer;font-size:12px;font-weight:800;color:${dockColor};padding:5px 8px;border-radius:9999px;-webkit-tap-highlight-color:transparent;flex-shrink:0;${meeleesZoom <= 80 ? 'opacity:0.35;pointer-events:none;' : ''}">A-</button>` +
+                        `<span style="font-size:10px;font-weight:700;opacity:0.7;min-width:32px;text-align:center;flex-shrink:0;">${meeleesZoom}%</span>` +
+                        `<button type="button" onclick="window.wijzigMeeleesFontSize(10)" title="Tekst vergroten" style="background:transparent;border:none;cursor:pointer;font-size:14px;font-weight:800;color:${dockColor};padding:5px 8px;border-radius:9999px;-webkit-tap-highlight-color:transparent;flex-shrink:0;${meeleesZoom >= 200 ? 'opacity:0.35;pointer-events:none;' : ''}">A+</button>` +
+                        `<span style="opacity:0.2;padding:0 2px;flex-shrink:0;">|</span>` +
+                    `</div>` +
+                    `<button type="button" onclick="window.klikMeeleesDruppel()" title="Open lettergrootte of ga naar boven" style="width:34px;height:34px;border-radius:9999px;background:transparent;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:${dockColor};-webkit-tap-highlight-color:transparent;flex-shrink:0;">↑</button>` +
+                `</div>` +
             `</div>`;
+
+        // Koppel vloeibare druppel-animatie aan scroll van zowel overlay als window
+        if (!overlay._meeleesDockScrollBound) {
+            overlay._meeleesDockScrollBound = true;
+            let lastScrollPos = 0;
+            const handleScroll = () => {
+                const dock = document.getElementById('meeleesFloatingDock');
+                if (!dock) return;
+                const pos = Math.max(overlay.scrollTop || 0, window.scrollY || 0);
+                if (Math.abs(pos - lastScrollPos) > 4) {
+                    dock.classList.toggle('meelees-dock-collapsed', pos > 24);
+                    lastScrollPos = pos;
+                }
+            };
+            overlay.addEventListener('scroll', handleScroll, { passive: true });
+            window.addEventListener('scroll', handleScroll, { passive: true });
+        }
     }
 
     window.wijzigMeeleesFontSize = function(delta) {
         let zoom = parseInt(localStorage.getItem('meeleesZoom') || '100', 10);
-        zoom = Math.max(80, Math.min(160, zoom + delta));
+        zoom = Math.max(80, Math.min(200, zoom + delta));
         localStorage.setItem('meeleesZoom', zoom.toString());
         if (window._huidigeMeeleesData && window._huidigeMeeleesOverlay) {
             const scrollPos = window._huidigeMeeleesOverlay.scrollTop || window.scrollY || 0;
