@@ -7256,10 +7256,10 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         }
 
         const isDonkerScherm = isDarkLeesmodus || themaId === 'kerst';
-        const jumpBarBg = isDonkerScherm ? 'rgba(15,23,42,0.88)' : 'rgba(255,255,255,0.72)';
+        const jumpBarBg = isDonkerScherm ? 'rgba(30,41,59,0.84)' : 'rgba(255,255,255,0.78)';
         const jumpBarHtml = jumpPills.length > 1
-            ? `<div style="position:sticky;top:0;z-index:20;padding:8px 16px;background:${jumpBarBg};backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);">` +
-                `<div class="no-scrollbar" style="display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;">` +
+            ? `<div style="position:sticky;top:8px;z-index:20;padding:0 14px;margin:6px 0 4px;">` +
+                `<div class="no-scrollbar" style="display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;padding:5px 7px;border-radius:9999px;background:${jumpBarBg};border:1px solid ${th.divider};box-shadow:0 6px 20px ${th.schaduw};backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);">` +
                     jumpPills.map(p => `<button type="button" onclick="window.meeleesJumpTo('${p.id}')" style="background:${th.kaartBg};border:1px solid ${th.divider};color:${th.kaartTitel};font-size:12px;font-weight:700;padding:5px 12px;border-radius:9999px;cursor:pointer;flex-shrink:0;-webkit-tap-highlight-color:transparent;">${escapeHtml(p.label)}</button>`).join('') +
                 `</div>` +
               `</div>`
