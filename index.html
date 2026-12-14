@@ -7160,14 +7160,20 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             }
 
             // Korte label voor de sprong-pill
-            const rawKort = (it.titel || '').replace(/\s*\(HSV\)\s*/gi, '').replace(/:.*$/, '').trim();
-            const kortLabel = rawKort
+            const rawKort = (it.titel || '')
+                .replace(/\s*\(HSV\)\s*/gi, '')
+                .replace(/\s+(?:vers(?:en)?|vs\.?|couplet(?:ten)?)\b.*$/i, '')
+                .replace(/:.*$/, '')
+                .trim();
+            let kortLabel = rawKort
                 .replace(/^Weerklank\s+Lied\s+/i, 'Lw ')
                 .replace(/^Weerklank\s+Psalm\s+/i, 'Pw ')
+                .replace(/^Weerklank\s+/i, 'Wk ')
                 .replace(/^Psalm\s+/i, 'Ps ')
                 .replace(/^Opwekking\s+/i, 'Opw ')
                 .replace(/^Op\s+Toonhoogte\s+/i, 'OTH ')
                 .slice(0, 18);
+            if (kortLabel) kortLabel = kortLabel.charAt(0).toUpperCase() + kortLabel.slice(1);
             const pillIcon = it.type === 'Zang' ? '♪' : (it.type === 'Schriftlezing' ? '📖' : '📝');
             if (kortLabel) jumpPills.push({ id: kaartId, label: `${pillIcon} ${kortLabel}` });
 
@@ -7249,7 +7255,8 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             </div>`;
         }
 
-        const jumpBarBg = isDarkLeesmodus ? 'rgba(16,18,22,0.88)' : 'rgba(255,255,255,0.68)';
+        const isDonkerScherm = isDarkLeesmodus || themaId === 'kerst';
+        const jumpBarBg = isDonkerScherm ? 'rgba(15,23,42,0.88)' : 'rgba(255,255,255,0.72)';
         const jumpBarHtml = jumpPills.length > 1
             ? `<div style="position:sticky;top:0;z-index:20;padding:8px 16px;background:${jumpBarBg};backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);">` +
                 `<div class="no-scrollbar" style="display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;">` +
@@ -7258,9 +7265,9 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
               `</div>`
             : '';
 
-        const dockBg = isDarkLeesmodus ? 'rgba(34,36,44,0.92)' : 'rgba(255,255,255,0.92)';
-        const dockColor = isDarkLeesmodus ? '#f4f4f5' : th.kaartTitel;
-        const dockBorder = isDarkLeesmodus ? 'rgba(255,255,255,0.15)' : th.divider;
+        const dockBg = isDonkerScherm ? 'rgba(30,41,59,0.94)' : 'rgba(255,255,255,0.94)';
+        const dockColor = isDonkerScherm ? '#f8fafc' : th.kaartTitel;
+        const dockBorder = isDonkerScherm ? th.divider : th.divider;
 
         overlay.innerHTML =
             `<style>
