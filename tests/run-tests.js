@@ -463,5 +463,17 @@ test('Liedbundels Online formaat (111:1 + witregel + de_aarde) wordt exact omgez
     assert.strictEqual(alleen111, '1.\nNu daagt het in het oosten\n\n2.\nDe duisternis gaat wijken');
 });
 
+test('Ontbrekende verzen (bijv. vers 5 mist bij vraag 4, 5) worden gedetecteerd en pop-up is aanwezig', () => {
+    const lied4Verzen = '1.\nA\n\n2.\nB\n\n3.\nC\n\n4.\nD';
+    const res = liederenEngine.filterVerzenUitVolledigLied(lied4Verzen, [4, 5]);
+    assert.deepStrictEqual(res.gevondenVerzen, [4]);
+    assert.deepStrictEqual(res.ontbrekendeVerzen, [5], 'Vers 5 moet als ontbrekend gemeld worden');
+
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes('id="ontbrekendeLiederenModal"'), 'ontbrekendeLiederenModal ontbreekt');
+    assert.ok(html.includes('window.openOntbrekendeLiederenModalUitLiturgie'), 'openOntbrekendeLiederenModalUitLiturgie ontbreekt');
+    assert.ok(html.includes('window.slaAlleOntbrekendeLiederenOp'), 'slaAlleOntbrekendeLiederenOp ontbreekt');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

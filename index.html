@@ -2013,6 +2013,31 @@
     </div>
 </div>
 
+<!-- ONTBREKENDE LIEDEREN & VERZEN POP-UP MODAL -->
+<div id="ontbrekendeLiederenModal" class="fixed inset-0 z-[125] hidden flex items-center justify-center bg-black/45 modal-backdrop-safe transition-opacity p-2 sm:p-4 overscroll-contain" onclick="if(event.target === this) window.sluitOntbrekendeLiederenModal()">
+    <div class="bg-white dark:bg-[#1C1C1E] w-full max-w-2xl rounded-2xl sm:rounded-3xl shadow-2xl border border-black/[0.06] dark:border-white/10 overflow-hidden flex flex-col max-h-[90dvh]">
+        <div class="p-4 sm:p-5 border-b border-gray-100 dark:border-white/10 flex items-center justify-between gap-3 flex-shrink-0 bg-amber-50/70 dark:bg-amber-950/30">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-2xl bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center text-lg shrink-0">⚠️</div>
+                <div class="min-w-0">
+                    <h3 id="ontbrekendeModalTitel" class="text-sm sm:text-base font-bold text-[#1D1D1F] dark:text-white truncate">Liederen of verzen ontbreken nog</h3>
+                    <p class="text-[11px] sm:text-xs text-amber-900/80 dark:text-amber-200/80 leading-snug">Plak hieronder direct het hele lied van Liedbundels Online — wij zetten het automatisch om naar <code class="px-1 rounded bg-black/5 dark:bg-white/10">1.</code> en pakken alleen de gevraagde verzen.</p>
+                </div>
+            </div>
+            <button type="button" onclick="window.sluitOntbrekendeLiederenModal()" class="w-8 h-8 rounded-full bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/15 flex items-center justify-center text-gray-500 dark:text-gray-300 cursor-pointer shrink-0">✕</button>
+        </div>
+        <div id="ontbrekendeLiederenLijst" class="p-4 sm:p-5 overflow-y-auto space-y-3.5 flex-1 min-h-0"></div>
+        <div class="p-3.5 sm:p-4 border-t border-gray-100 dark:border-white/10 bg-gray-50/70 dark:bg-white/[0.02] flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+            <button type="button" onclick="window.sluitOntbrekendeLiederenModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 bg-white dark:bg-white/10 border border-gray-200 dark:border-white/10 hover:bg-gray-100 transition-colors cursor-pointer">
+                Later aanvullen
+            </button>
+            <button type="button" id="ontbrekendeOpslaanKnop" onclick="window.slaAlleOntbrekendeLiederenOp()" class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-[#007AFF] hover:bg-blue-600 shadow-md active:scale-95 transition-all cursor-pointer">
+                💾 Opslaan in bibliotheek &amp; verwerken
+            </button>
+        </div>
+    </div>
+</div>
+
 <!-- DOMINEE LITURGIEËN INBOX MODAL -->
 <div id="domineeInboxModal" class="fixed inset-0 z-[120] hidden flex items-center justify-center bg-black/40 modal-backdrop-safe transition-opacity p-2 sm:p-4 overscroll-contain" onclick="if(event.target === this) window.sluitDomineeInboxModal()">
     <div class="bg-white dark:bg-[#1C1C1E] w-full max-w-2xl rounded-2xl sm:rounded-3xl shadow-2xl border border-black/[0.06] dark:border-white/10 overflow-hidden flex flex-col max-h-[90dvh]">
@@ -7820,16 +7845,20 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
 
                 if (dbRes && dbRes.inCloud && dbRes.tekst && dbRes.tekst.trim()) {
                     let liedTekst = dbRes.tekst;
+                    let ontbrekendeVerzen = [];
                     if (vNummers.length > 0 && typeof window.filterVerzenUitVolledigLied === 'function') {
                         const gef = window.filterVerzenUitVolledigLied(dbRes.tekst, vNummers);
                         liedTekst = gef.gefilterdeTekst;
+                        ontbrekendeVerzen = gef.ontbrekendeVerzen || [];
                     }
+                    if (ontbrekendeVerzen.length > 0) ontbrekendeLiederen++;
                     liturgieVolgorde.push({
                         type: 'Zang',
                         titel: eindTitel,
                         basisTitel,
                         geselecteerdeVerzen: vNummers.length > 0 ? vNummers : (dbRes.versNummers || []),
                         gevraagdeVerzen: vNummers,
+                        ontbrekendeVerzen,
                         tekst: liedTekst
                     });
                 } else {
@@ -7840,6 +7869,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                         basisTitel,
                         geselecteerdeVerzen: vNummers,
                         gevraagdeVerzen: vNummers,
+                        ontbrekendeVerzen: [...vNummers],
                         tekst: ' ',
                         ontbreektInDb: true
                     });
@@ -7902,10 +7932,13 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
 
         if (window.toonToast) {
             if (ontbrekendeLiederen > 0) {
-                window.toonToast(`✅ Liturgie van ${d.voorganger || 'dominee'} ingeladen! ${ontbrekendeLiederen} ${ontbrekendeLiederen === 1 ? 'lied mist' : 'liederen missen'} nog — klik op 'Plak heel lied' om ze aan te vullen.`, 'info');
+                window.toonToast(`✅ Liturgie van ${d.voorganger || 'dominee'} ingeladen — vul nu de ontbrekende liederen/verzen aan.`, 'info');
             } else {
                 window.toonToast(`✅ Complete liturgie van ${d.voorganger || 'dominee'} direct ingeladen!`, 'success');
             }
+        }
+        if (ontbrekendeLiederen > 0 && typeof window.openOntbrekendeLiederenModalUitLiturgie === 'function') {
+            setTimeout(() => window.openOntbrekendeLiederenModalUitLiturgie(), 250);
         }
     };
 
@@ -10497,6 +10530,7 @@ Bijbelliederen`;
             liturgieVolgorde[huidigeBewerkIndex].tekst = tekstVoorDia;
             liturgieVolgorde[huidigeBewerkIndex].titel = nieuweTitel;
             delete liturgieVolgorde[huidigeBewerkIndex].ontbreektInDb;
+            delete liturgieVolgorde[huidigeBewerkIndex].ontbrekendeVerzen;
 
             const schoneBasisTitel = (window._huidigeVerzenData && window._huidigeVerzenData.basisTitel)
                 ? window._huidigeVerzenData.basisTitel
@@ -13321,6 +13355,14 @@ ${veiligeTekst}
                     if (dbResult.inCloud) {
                         entry.inCloud = true;
                         entry.definitieveTekst = dbResult.tekst;
+                        if (Array.isArray(entry.gevondenVerzen) && entry.gevondenVerzen.length > 0 && typeof window.filterVerzenUitVolledigLied === 'function') {
+                            const fCheck = window.filterVerzenUitVolledigLied(dbResult.tekst, entry.gevondenVerzen);
+                            entry.ontbrekendeVerzen = fCheck.ontbrekendeVerzen || [];
+                        } else {
+                            entry.ontbrekendeVerzen = [];
+                        }
+                    } else {
+                        entry.ontbrekendeVerzen = Array.isArray(entry.gevondenVerzen) ? [...entry.gevondenVerzen] : [];
                     }
                 } else {
                     const zoekTitel = entry.titel.replace(" (HSV)", "").trim();
@@ -13389,8 +13431,8 @@ ${veiligeTekst}
 
         const tellerBadge = document.getElementById('importTellerBadge');
         if (tellerBadge) {
-            const klaarAantal = window.gevondenImportItems.filter(i => i.inCloud).length;
-            tellerBadge.innerText = `${klaarAantal} van de ${window.gevondenImportItems.length} klaar`;
+            const klaarAantal = window.gevondenImportItems.filter(i => i.inCloud && !(Array.isArray(i.ontbrekendeVerzen) && i.ontbrekendeVerzen.length > 0)).length;
+            tellerBadge.innerText = `${klaarAantal} van de ${window.gevondenImportItems.length} compleet`;
         }
 
         resultatenDiv.innerHTML = '';
@@ -13398,16 +13440,19 @@ ${veiligeTekst}
         window.gevondenImportItems.forEach((item, index) => {
             const isChecked = (index in oudeChecks) ? oudeChecks[index] : true;
             let icon = item.type === "Zang" ? "🎵" : "📖";
+            const mistVerzen = Array.isArray(item.ontbrekendeVerzen) && item.ontbrekendeVerzen.length > 0;
 
-            let statusBadge = item.inCloud
-                ? `<span id="itemBadge_${index}" class="text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-emerald-200/50">✅ In Cloud</span>`
-                : `<span id="itemBadge_${index}" class="text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-amber-200/50">⚠️ Nog ophalen</span>`;
+            let statusBadge = (item.inCloud && !mistVerzen)
+                ? `<span id="itemBadge_${index}" class="text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-emerald-200/50">✅ Compleet</span>`
+                : (item.inCloud && mistVerzen
+                    ? `<span id="itemBadge_${index}" class="text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-amber-300/70">⚠️ Mist vers ${escapeHtml(item.ontbrekendeVerzen.join(', '))}</span>`
+                    : `<span id="itemBadge_${index}" class="text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-amber-200/50">⚠️ Ontbreekt</span>`);
 
             let actieSectie = '';
             if (item.type === "Zang") {
                 const num = (item.titel || '').match(/\d+/)?.[0] || '';
 
-                if (!item.inCloud) {
+                if (!item.inCloud || mistVerzen) {
                     let externeLinkHtml = '';
                     if (/weerklank|op toonhoogte|oth/i.test(item.titel)) {
                         const isOTH = /op toonhoogte|oth/i.test(item.titel);
@@ -13419,6 +13464,10 @@ ${veiligeTekst}
                         const dnpUrl = num ? `https://www.denieuwepsalmberijming.nl/de-psalmen/psalm-${num}` : `https://www.denieuwepsalmberijming.nl/berijmingen`;
                         externeLinkHtml = `<a href="${dnpUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" class="inline-flex items-center gap-1.5 text-xs font-bold text-teal-700 dark:text-teal-300 bg-teal-100 hover:bg-teal-200 dark:bg-teal-900/40 dark:hover:bg-teal-900/60 px-2.5 py-1 rounded-xl transition-all border border-teal-200/60 active:scale-95 shadow-xs" title="Open De Nieuwe Psalmberijming in nieuw tabblad">🔗 Open Psalm ${num || ''} op DNP ↗</a>`;
                     }
+
+                    const plakKopje = (item.inCloud && mistVerzen)
+                        ? `Vers ${escapeHtml(item.ontbrekendeVerzen.join(', '))} mist — plak hele lied van ${escapeHtml(item.titel)}:`
+                        : `Plak hele lied van ${escapeHtml(item.titel)}:`;
 
                     actieSectie = `
                         <div class="mt-2 flex flex-col gap-2">
@@ -13433,10 +13482,10 @@ ${veiligeTekst}
 
                             <div id="inlinePlakBox_${index}" class="p-3 rounded-2xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/80 dark:border-purple-800/40 flex flex-col gap-2">
                                 <div class="flex items-center justify-between text-xs text-purple-900 dark:text-purple-200">
-                                    <span class="font-bold flex items-center gap-1"><span>📋</span> Plak hele lied van ${escapeHtml(item.titel)}:</span>
-                                    <span class="text-[10px] opacity-70">Dubbele enter tussen coupletten</span>
+                                    <span class="font-bold flex items-center gap-1"><span>📋</span> ${plakKopje}</span>
+                                    <span class="text-[10px] opacity-70">Liedbundels Online wordt automatisch omgezet</span>
                                 </div>
-                                <textarea id="inlineTekst_${index}" oninput="window.verwerkInlineTekst(${index})" onclick="event.stopPropagation();" rows="3" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-purple-200 dark:border-purple-700/60 rounded-xl p-2.5 text-xs placeholder-purple-400/70 focus:outline-none focus:ring-2 focus:ring-purple-400 resize-y font-sans" placeholder="Kopieer alle coupletten van Liedbundels Online en plak ze hier..."></textarea>
+                                <textarea id="inlineTekst_${index}" oninput="window.verwerkInlineTekst(${index})" onclick="event.stopPropagation();" rows="3" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-purple-200 dark:border-purple-700/60 rounded-xl p-2.5 text-xs placeholder-purple-400/70 focus:outline-none focus:ring-2 focus:ring-purple-400 resize-y font-sans" placeholder="Plak alle coupletten van Liedbundels Online (bijv. 111:1 ...) direct hier..."></textarea>
                                 <div id="inlineStatus_${index}" class="text-[11px] font-semibold text-purple-800 dark:text-purple-300 hidden"></div>
                                 <div id="inlineChipsContainer_${index}" class="hidden"></div>
                             </div>
@@ -13559,6 +13608,11 @@ ${veiligeTekst}
                 item.inCloud = true;
                 item.definitieveTekst = dbRes.tekst;
                 item.beschikbareVerzen = dbRes.versNummers || [];
+                if (item.gevondenVerzen.length > 0 && typeof window.filterVerzenUitVolledigLied === 'function') {
+                    item.ontbrekendeVerzen = window.filterVerzenUitVolledigLied(dbRes.tekst, item.gevondenVerzen).ontbrekendeVerzen || [];
+                } else {
+                    item.ontbrekendeVerzen = [];
+                }
                 if (item.geselecteerdeVerzen.length === 0 && item.beschikbareVerzen.length > 0) {
                     item.geselecteerdeVerzen = [...item.beschikbareVerzen];
                 }
@@ -13566,6 +13620,7 @@ ${veiligeTekst}
                 item.inCloud = false;
                 item.definitieveTekst = '';
                 item.beschikbareVerzen = [];
+                item.ontbrekendeVerzen = [...item.gevondenVerzen];
             }
         } else {
             // Schriftlezing: valideer & normaliseer via BijbelRef en haal direct HSV op
@@ -13626,7 +13681,17 @@ ${veiligeTekst}
                     item.inCloud = true;
                     // Sla direct op in Cloud en lokale cache voor de hele gemeente
                     slaLiedOpInCloud(item.titel, inlineTekst);
+                    if (Array.isArray(item.gevondenVerzen) && item.gevondenVerzen.length > 0 && typeof window.filterVerzenUitVolledigLied === 'function') {
+                        item.ontbrekendeVerzen = window.filterVerzenUitVolledigLied(inlineTekst, item.gevondenVerzen).ontbrekendeVerzen || [];
+                    } else {
+                        item.ontbrekendeVerzen = [];
+                    }
                 }
+
+                const gevraagde = (Array.isArray(item.geselecteerdeVerzen) && item.geselecteerdeVerzen.length > 0)
+                    ? item.geselecteerdeVerzen
+                    : (Array.isArray(item.gevondenVerzen) ? item.gevondenVerzen : []);
+                const mistVerzen = Array.isArray(item.ontbrekendeVerzen) && item.ontbrekendeVerzen.length > 0;
 
                 if (item.definitieveTekst && item.definitieveTekst.trim() && item.definitieveTekst !== " ") {
                     const gebouwd = window.bouwLiedTekstEnTitel(item);
@@ -13635,10 +13700,23 @@ ${veiligeTekst}
                         titel: gebouwd.titel,
                         tekst: gebouwd.tekst,
                         basisTitel: gebouwd.basisTitel || item.titel,
-                        geselecteerdeVerzen: gebouwd.verzen
+                        geselecteerdeVerzen: gebouwd.verzen,
+                        gevraagdeVerzen: gevraagde,
+                        ontbrekendeVerzen: mistVerzen ? [...item.ontbrekendeVerzen] : []
                     });
                 } else {
-                    teVerwerken.push(item);
+                    // Zet ontbrekend lied toch netjes op de juiste plek in de volgorde en open de aanvullen pop-up!
+                    const versAand = gevraagde.length > 0 ? `: ${gevraagde.join(', ')}` : '';
+                    directItems.push({
+                        type: "Zang",
+                        titel: `${item.titel}${versAand}`,
+                        tekst: " ",
+                        basisTitel: item.titel,
+                        geselecteerdeVerzen: [...gevraagde],
+                        gevraagdeVerzen: [...gevraagde],
+                        ontbrekendeVerzen: [...gevraagde],
+                        ontbreektInDb: true
+                    });
                 }
             }
         });
@@ -13651,16 +13729,210 @@ ${veiligeTekst}
         window.tekenVolgorde();
         window.sluitImportModal();
 
-        if (directItems.length > 0 && teVerwerken.length === 0) {
-            window.toonToast(`✨ Alle ${directItems.length} items direct toegevoegd aan de liturgie!`, "success");
-        } else if (directItems.length > 0 && teVerwerken.length > 0) {
-            window.toonToast(`${directItems.length} items direct toegevoegd — ${teVerwerken.length} ontbrekende liederen ophalen...`, "success");
-            importWachtrij = teVerwerken;
-            setTimeout(() => verwerkVolgendeImportItem(), 400);
-        } else if (teVerwerken.length > 0) {
+        const heeftOntbrekendeZang = liturgieVolgorde.some(it =>
+            it && it.type === 'Zang' && (it.ontbreektInDb || !(it.tekst || '').trim() || (Array.isArray(it.ontbrekendeVerzen) && it.ontbrekendeVerzen.length > 0))
+        );
+
+        if (teVerwerken.length > 0) {
             importWachtrij = teVerwerken;
             setTimeout(() => verwerkVolgendeImportItem(), 400);
         }
+
+        if (heeftOntbrekendeZang && typeof window.openOntbrekendeLiederenModalUitLiturgie === 'function') {
+            setTimeout(() => window.openOntbrekendeLiederenModalUitLiturgie(), 250);
+        } else if (directItems.length > 0 && teVerwerken.length === 0) {
+            window.toonToast(`✨ Alle ${directItems.length} items direct toegevoegd aan de liturgie!`, "success");
+        }
+    };
+
+    // --- POP-UP VOOR ONTBREKENDE LIEDEREN & VERZEN (DIRECT LIEDBUNDELS ONLINE PLAKKEN) ---
+    window._ontbrekendeGroepen = [];
+
+    window.maakLiedZoekLinkHtml = function(titel) {
+        const num = (titel || '').match(/\d+/)?.[0] || '';
+        if (/weerklank|op toonhoogte|oth/i.test(titel || '')) {
+            const isOTH = /op toonhoogte|oth/i.test(titel || '');
+            const bParam = isOTH ? 'bundles%5B0%5D=OTH' : 'bundles%5B0%5D=WK';
+            const qParam = num ? ('&query=' + encodeURIComponent(num)) : '';
+            const url = `https://www.liedbundelsonline.nl/nl/lied-zoeken?${bParam}${qParam}`;
+            return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 border border-purple-200/70 dark:border-purple-800/50 transition-colors">🔗 Liedbundels Online (nr. ${num || '..'}) ↗</a>`;
+        }
+        if (/\bdnp\b/i.test(titel || '')) {
+            const url = num ? `https://www.denieuwepsalmberijming.nl/de-psalmen/psalm-${num}` : 'https://www.denieuwepsalmberijming.nl/berijmingen';
+            return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 border border-teal-200/70 dark:border-teal-800/50 transition-colors">🔗 DNP Psalm ${num || ''} ↗</a>`;
+        }
+        const url = `https://www.liedbundelsonline.nl/nl/lied-zoeken?query=${encodeURIComponent(num || titel || '')}`;
+        return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 border border-purple-200/70 dark:border-purple-800/50 transition-colors">🔗 Zoek op Liedbundels Online ↗</a>`;
+    };
+
+    window.openOntbrekendeLiederenModalUitLiturgie = function() {
+        const groepenMap = new Map();
+        liturgieVolgorde.forEach((it, idx) => {
+            if (!it || it.type !== 'Zang') return;
+            const isLeeg = Boolean(it.ontbreektInDb) || !(it.tekst || '').trim();
+            const mistVerzen = Array.isArray(it.ontbrekendeVerzen) ? it.ontbrekendeVerzen : [];
+            if (!isLeeg && mistVerzen.length === 0) return;
+
+            const basisTitel = (it.basisTitel || (typeof window.extractBasisTitel === 'function' ? window.extractBasisTitel(it.titel) : it.titel) || '').trim();
+            const key = basisTitel.toLowerCase();
+            const gevraagd = (Array.isArray(it.gevraagdeVerzen) && it.gevraagdeVerzen.length > 0)
+                ? it.gevraagdeVerzen
+                : ((typeof window.extractVersNummersUitTitel === 'function') ? window.extractVersNummersUitTitel(it.titel) : []);
+
+            if (!groepenMap.has(key)) {
+                groepenMap.set(key, {
+                    basisTitel,
+                    indices: [idx],
+                    ontbreektVolledig: isLeeg,
+                    gevraagdeVerzen: [...gevraagd],
+                    ontbrekendeVerzen: [...mistVerzen]
+                });
+            } else {
+                const g = groepenMap.get(key);
+                g.indices.push(idx);
+                if (isLeeg) g.ontbreektVolledig = true;
+                gevraagd.forEach(v => { if (!g.gevraagdeVerzen.includes(v)) g.gevraagdeVerzen.push(v); });
+                mistVerzen.forEach(v => { if (!g.ontbrekendeVerzen.includes(v)) g.ontbrekendeVerzen.push(v); });
+            }
+        });
+
+        const groepen = Array.from(groepenMap.values());
+        if (groepen.length === 0) return;
+        window._ontbrekendeGroepen = groepen;
+
+        const modal = document.getElementById('ontbrekendeLiederenModal');
+        const lijst = document.getElementById('ontbrekendeLiederenLijst');
+        const titelEl = document.getElementById('ontbrekendeModalTitel');
+        if (!modal || !lijst) return;
+
+        if (titelEl) {
+            titelEl.textContent = `${groepen.length} ${groepen.length === 1 ? 'lied mist (gedeeltelijk)' : 'liederen missen (gedeeltelijk)'}`;
+        }
+
+        lijst.innerHTML = groepen.map((g, gIdx) => {
+            g.gevraagdeVerzen.sort((a, b) => a - b);
+            g.ontbrekendeVerzen.sort((a, b) => a - b);
+            const redenBadge = g.ontbreektVolledig
+                ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300">Hele lied ontbreekt</span>`
+                : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200">Mist vers ${escapeHtml(g.ontbrekendeVerzen.join(', '))}</span>`;
+            const gevraagdTekst = g.gevraagdeVerzen.length > 0
+                ? `<span class="text-[11px] font-semibold text-[#007AFF] dark:text-blue-300">Gevraagd in dienst: vers ${escapeHtml(g.gevraagdeVerzen.join(', '))}</span>`
+                : `<span class="text-[11px] text-gray-500">Alle coupletten</span>`;
+
+            return `
+                <div class="rounded-2xl bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/10 p-3.5 sm:p-4 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-sm font-bold text-[#1D1D1F] dark:text-white">🎵 ${escapeHtml(g.basisTitel)}</span>
+                                ${redenBadge}
+                            </div>
+                            <div class="mt-0.5">${gevraagdTekst}</div>
+                        </div>
+                        ${window.maakLiedZoekLinkHtml(g.basisTitel)}
+                    </div>
+                    <textarea id="ontbrekendTa_${gIdx}" rows="4" oninput="window.verwerkOntbrekendLiedPlak(${gIdx})" onpaste="setTimeout(() => window.verwerkOntbrekendLiedPlak(${gIdx}), 20)" class="w-full rounded-xl border border-gray-200 dark:border-white/15 bg-white dark:bg-[#1C1C1E] dark:text-white p-2.5 text-xs sm:text-sm leading-relaxed focus:border-[#007AFF] focus:ring-[#007AFF] resize-y" placeholder="Plak hier het hele lied vanaf Liedbundels Online (bijv. 111:1 ...) — wordt direct omgezet naar 1. / 2."></textarea>
+                    <div id="ontbrekendStatus_${gIdx}" class="hidden text-[11px] font-semibold px-2.5 py-1 rounded-lg"></div>
+                </div>`;
+        }).join('');
+
+        modal.classList.remove('hidden');
+        if (window.lockBodyScroll) window.lockBodyScroll(true, 'ontbrekendeLiederenModal');
+    };
+
+    window.verwerkOntbrekendLiedPlak = function(gIdx) {
+        const g = window._ontbrekendeGroepen && window._ontbrekendeGroepen[gIdx];
+        const ta = document.getElementById(`ontbrekendTa_${gIdx}`);
+        const statusEl = document.getElementById(`ontbrekendStatus_${gIdx}`);
+        if (!g || !ta || !statusEl) return;
+
+        let val = (ta.value || '').trim();
+        if (!val) {
+            statusEl.classList.add('hidden');
+            return;
+        }
+        if (typeof window.normaliseerLiedTekstKopjes === 'function') {
+            const heeftLbo = /(?:^|\n)\s*(?:(?:DNP\s*)?(?:Psalm(?:en)?|Ps\.?|Weerklank(?:\s+Lied)?|Op\s+Toonhoogte|OTH|Opwekking|Opw\.?|Liedboek|Lied|Gezang|Gez\.?|Hemelhoog|HH|ELB|JdH)\s+)?\d+[a-zA-Z]?\s*:\s*\d{1,2}\b|(?:^|\n)\s*(?:Vers|Couplet|Strofe)\s+\d{1,2}\b|(?:^|\n)\s*\d{1,2}\.\s*\n\s*\n|[A-Za-z\u00C0-\u017E]_[A-Za-z\u00C0-\u017E]/i.test(val);
+            if (heeftLbo) {
+                const schoon = window.normaliseerLiedTekstKopjes(val, g.basisTitel);
+                if (schoon && schoon !== val) {
+                    val = schoon;
+                    ta.value = schoon;
+                }
+            }
+        }
+
+        if (typeof window.filterVerzenUitVolledigLied === 'function') {
+            const res = window.filterVerzenUitVolledigLied(val, g.gevraagdeVerzen);
+            statusEl.classList.remove('hidden');
+            if (res.ontbrekendeVerzen.length === 0) {
+                statusEl.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40';
+                const vStr = g.gevraagdeVerzen.length > 0 ? ` — vers ${res.gevondenVerzen.join(', ')} compleet!` : ' — compleet!';
+                statusEl.textContent = `✅ ${res.alleBlokken.length} coupletten herkend${vStr}`;
+            } else {
+                statusEl.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-200/70 dark:border-amber-800/40';
+                statusEl.textContent = `⚠️ ${res.alleBlokken.length} coupletten herkend, maar vers ${res.ontbrekendeVerzen.join(', ')} ontbreekt nog in de geplakte tekst.`;
+            }
+        }
+    };
+
+    window.slaAlleOntbrekendeLiederenOp = async function() {
+        const groepen = window._ontbrekendeGroepen || [];
+        const knop = document.getElementById('ontbrekendeOpslaanKnop');
+        if (knop) { knop.disabled = true; knop.textContent = 'Bezig met opslaan...'; }
+
+        let opgeslagenAantal = 0;
+        try {
+            for (let gIdx = 0; gIdx < groepen.length; gIdx++) {
+                const g = groepen[gIdx];
+                const ta = document.getElementById(`ontbrekendTa_${gIdx}`);
+                let raw = (ta ? ta.value : '').trim();
+                if (!raw) continue;
+
+                if (typeof window.normaliseerLiedTekstKopjes === 'function') {
+                    raw = window.normaliseerLiedTekstKopjes(raw, g.basisTitel);
+                }
+
+                // Sla het VOLLEDIGE lied op in Cloud Firestore voor toekomstige diensten
+                await slaLiedOpInCloud(g.basisTitel, raw);
+                opgeslagenAantal++;
+
+                // Vul alle plekken in liturgieVolgorde met dit lied direct aan met exact de gevraagde verzen
+                g.indices.forEach(litIdx => {
+                    const item = liturgieVolgorde[litIdx];
+                    if (!item) return;
+                    const gevraagd = (Array.isArray(item.gevraagdeVerzen) && item.gevraagdeVerzen.length > 0)
+                        ? item.gevraagdeVerzen
+                        : ((typeof window.extractVersNummersUitTitel === 'function') ? window.extractVersNummersUitTitel(item.titel) : []);
+                    if (typeof window.filterVerzenUitVolledigLied === 'function') {
+                        const res = window.filterVerzenUitVolledigLied(raw, gevraagd);
+                        item.tekst = res.gefilterdeTekst;
+                        item.geselecteerdeVerzen = res.gevondenVerzen.length > 0 ? res.gevondenVerzen : gevraagd;
+                        item.ontbrekendeVerzen = res.ontbrekendeVerzen || [];
+                    } else {
+                        item.tekst = raw;
+                        item.ontbrekendeVerzen = [];
+                    }
+                    delete item.ontbreektInDb;
+                });
+            }
+
+            if (opgeslagenAantal > 0) {
+                if (typeof bouwZoekLijst === 'function') bouwZoekLijst();
+                bewaarLiturgie();
+                window.tekenVolgorde();
+                window.toonToast(`✅ ${opgeslagenAantal} ${opgeslagenAantal === 1 ? 'lied' : 'liederen'} opgeslagen in bibliotheek & direct in de liturgie verwerkt!`, 'success');
+            }
+            window.sluitOntbrekendeLiederenModal();
+        } finally {
+            if (knop) { knop.disabled = false; knop.textContent = '💾 Opslaan in bibliotheek & verwerken'; }
+        }
+    };
+
+    window.sluitOntbrekendeLiederenModal = function() {
+        const modal = document.getElementById('ontbrekendeLiederenModal');
+        if (modal) modal.classList.add('hidden');
+        if (window.lockBodyScroll) window.lockBodyScroll(false, 'ontbrekendeLiederenModal');
     };
 
     window.verwerkVolgendeImportItem = function() {
@@ -17681,12 +17953,16 @@ Antwoord UITSLUITEND in valide JSON:
             }
 
             let ontbrekendLiedKnop = '';
-            if (item.type === 'Zang' && (item.ontbreektInDb || !(item.tekst || '').trim())) {
+            const mistVerzenOpKaart = item.type === 'Zang' && Array.isArray(item.ontbrekendeVerzen) && item.ontbrekendeVerzen.length > 0;
+            if (item.type === 'Zang' && (item.ontbreektInDb || !(item.tekst || '').trim() || mistVerzenOpKaart)) {
                 const vLijst = (Array.isArray(item.gevraagdeVerzen) && item.gevraagdeVerzen.length > 0)
                     ? item.gevraagdeVerzen
                     : ((typeof window.extractVersNummersUitTitel === 'function') ? window.extractVersNummersUitTitel(item.titel) : []);
                 const vInfo = vLijst.length > 0 ? ` · pakt vers ${vLijst.join(', ')}` : '';
-                ontbrekendLiedKnop = `<button type="button" onclick="event.stopPropagation(); openBewerkScherm(${index})" class="mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] md:text-[11px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700/60 hover:bg-amber-200 transition-colors cursor-pointer">⚠️ Mist in bibliotheek · Plak heel lied${escapeHtml(vInfo)}</button>`;
+                const foutLabel = (mistVerzenOpKaart && !item.ontbreektInDb && (item.tekst || '').trim())
+                    ? `⚠️ Mist vers ${item.ontbrekendeVerzen.join(', ')} · Plak heel lied`
+                    : `⚠️ Mist in bibliotheek · Plak heel lied${vInfo}`;
+                ontbrekendLiedKnop = `<button type="button" onclick="event.stopPropagation(); openBewerkScherm(${index})" class="mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] md:text-[11px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700/60 hover:bg-amber-200 transition-colors cursor-pointer">${escapeHtml(foutLabel)}</button>`;
             }
 
             lijst.innerHTML += `
