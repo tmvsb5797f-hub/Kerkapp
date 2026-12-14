@@ -499,5 +499,27 @@ test('Foutgevoeligheden: bundelvarianten, 1 t/m 3 verzen, Preflight ontbrekendeV
     assert.ok(html.includes('window.toggleBibliotheekLogPaneel'), 'toggleBibliotheekLogPaneel ontbreekt');
 });
 
+test('Garantie: GEEN AI-generatie van liedteksten of Bijbelteksten in de hele app', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    // haalBijbelViaAI mag nooit fetchGeminiWithFallback aanroepen
+    const bijbelFnStart = html.indexOf('async function haalBijbelViaAI(');
+    const bijbelFnEnd = html.indexOf('// --- DATUMKIEZER ---', bijbelFnStart);
+    assert.ok(bijbelFnStart > 0 && bijbelFnEnd > bijbelFnStart, 'haalBijbelViaAI functieblok niet gevonden');
+    const bijbelFnBody = html.slice(bijbelFnStart, bijbelFnEnd);
+    assert.strictEqual(bijbelFnBody.includes('fetchGeminiWithFallback'), false, 'haalBijbelViaAI mag GEEN AI-teksten genereren!');
+    assert.strictEqual(bijbelFnBody.includes('generateContent'), false, 'haalBijbelViaAI mag GEEN Gemini API aanroepen!');
+
+    // extractBasisTitel ondersteunt t/m en parseLiturgieLokaal herkent Lw + BijbelRef
+    assert.strictEqual(liederenEngine.extractBasisTitel('Psalm 84: 1 t/m 3 en 5'), 'Psalm 84');
+    const bijbelRefMod = require(path.join(ROOT, 'js', 'bijbel-ref.js'));
+    const parsedLokaal = liturgieImport.parseLiturgieLokaal('Lied: Lw 111: 4, 5\nSchriftlezing: Matteus 5 vers 1 t/m 16', {
+        expandeerLiedAfkorting: liederenEngine.expandeerLiedAfkorting,
+        extractVersNummers: liederenEngine.extractVersNummersUitTitel,
+        parseBijbelReferentie: bijbelRefMod.parseBijbelReferentie
+    });
+    assert.ok(parsedLokaal.some(x => x.type === 'Zang' && x.titel === 'Weerklank Lied 111'), 'Lw 111 moet herkend worden');
+    assert.ok(parsedLokaal.some(x => x.type === 'Schriftlezing' && x.titel === 'Mattheüs 5:1-16 (HSV)'), 'Matteus 5 vers 1 t/m 16 moet herkend worden');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

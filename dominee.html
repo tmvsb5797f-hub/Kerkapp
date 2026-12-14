@@ -653,14 +653,23 @@
             e.preventDefault();
             toonFout('');
 
-            // Neem een eventueel nog niet-toegevoegd laatste lied of preek-dia automatisch mee
+            // Neem een eventueel nog niet-toegevoegd laatste onderdeel automatisch mee
             const onverwerktLiedNr = (document.getElementById('liedNummerInput')?.value || '').trim();
             if (onverwerktLiedNr) {
                 voegLiedToe();
             }
+            const onverwerktBijbelBoek = (document.getElementById('bijbelBoekSelect')?.value || '').trim();
+            const bijbelTabZichtbaar = !document.getElementById('invoerTabBijbel')?.classList.contains('hidden');
+            if (bijbelTabZichtbaar && onverwerktBijbelBoek) {
+                voegBijbelToe();
+            }
             const onverwerktPreekTekst = (document.getElementById('preekTekstInput')?.value || '').trim();
             if (onverwerktPreekTekst) {
                 voegPreekDiaToe();
+            }
+            const onverwerktCollecteDoel = (document.getElementById('collecteDoelInput')?.value || '').trim();
+            if (onverwerktCollecteDoel) {
+                voegCollecteToe();
             }
 
             const gemeente = (document.getElementById('gemeenteSelect')?.value || STANDAARD_GEMEENTE).trim();

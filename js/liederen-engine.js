@@ -178,13 +178,13 @@
     }
 
     /**
-     * Haalt een schone basistitel uit een titel met eventuele vers-aanduiding.
+     * Haalt een schone basistitel uit een titel met eventuele vers-aanduiding (incl. "t/m", "tot", "en").
      */
     function extractBasisTitel(titel) {
         return (titel || '')
-            .replace(/\s+(?:vers(?:en)?|vs\.?|couplet(?:ten)?)\s+[\d,\s\-–—en&]+$/i, '')
-            .replace(/:\s*[\d,\s\-–—en&]+$/, '')
-            .replace(/\s*\([\d,\s\-–—en&]+\)$/, '')
+            .replace(/\s+(?:vers(?:en)?|vs\.?|couplet(?:ten)?)\s+[\d,\s\-–—en&t/moot]+$/i, '')
+            .replace(/:\s*[\d,\s\-–—en&t/moot]+$/i, '')
+            .replace(/\s*\([\d,\s\-–—en&t/moot]+\)$/i, '')
             .trim();
     }
 

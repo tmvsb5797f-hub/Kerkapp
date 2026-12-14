@@ -158,6 +158,32 @@
             const schoon = seg.replace(/^(?:[-•*]|\d+[.)])\s*/, '').trim();
             if (!schoon) continue;
 
+            // 1. Check eerst of het een lied is (tenzij expliciet gemarkeerd als Schriftlezing/Bijbellezing)
+            const isExplicieteLezing = /^(?:(?:\d+e\s+)?(?:schrift)?lezing|bijbellezing|bijbeltekst)\b/i.test(schoon);
+            const liedMatch = !isExplicieteLezing && schoon.match(/\b(DNP\s*(?:Psalm|Ps\.?)\s*\d+[a-z]?|Psalm(?:en)?\s*\d+[a-z]?|Ps\.?\s*\d+[a-z]?|Weerklank(?:\s+(?:Lied|Psalm))?\s*\d+[a-z]?|WK\s*\d+[a-z]?|LW\s*\d+[a-z]?|PW\s*\d+[a-z]?|WL\s*\d+[a-z]?|Op\s+Toonhoogte\s*\d+[a-z]?|OTH\s*\d+[a-z]?|Opwekking(?:\s+Lied)?\s*\d+[a-z]?|Opw\.?\s*\d+[a-z]?|Liedboek\s*\d+[a-z]?|LB\s*\d+[a-z]?|Lied\s*\d+[a-z]?|Gezang\s*\d+[a-z]?|Gez\.?\s*\d+[a-z]?|GK\s*\d+[a-z]?|ELB?\s*\d+[a-z]?|Joh\.?\s*de\s*Heer\s*\d+[a-z]?|JdH\s*\d+[a-z]?|Hemelhoog\s*\d+[a-z]?|HH\s*\d+[a-z]?|Sela\s+[^\d,;]+)\b/i);
+            if (liedMatch) {
+                let basis = liedMatch[1].replace(/\s+/g, ' ').trim();
+                if (expandeer) {
+                    basis = expandeer(basis);
+                }
+                const rest = schoon.slice(liedMatch.index + liedMatch[0].length);
+                const verzen = extractVerzen ? extractVerzen(rest || schoon) : [];
+                resultaten.push({ type: 'Zang', titel: basis, origineel: schoon, verzen });
+                continue;
+            }
+
+            // 2. Gebruik centrale BijbelRef-parser (indien beschikbaar) voor alle spellingvarianten, t/m, komma-notatie, enz.
+            const bijbelParser = typeof opts.parseBijbelReferentie === 'function'
+                ? opts.parseBijbelReferentie
+                : (root.BijbelRef && typeof root.BijbelRef.parseBijbelReferentie === 'function' ? root.BijbelRef.parseBijbelReferentie : null);
+            if (bijbelParser) {
+                const bRes = bijbelParser(schoon);
+                if (bRes && bRes.geldig && bRes.genormaliseerd) {
+                    resultaten.push({ type: 'Schriftlezing', titel: `${bRes.genormaliseerd} (HSV)`, origineel: schoon, verzen: [] });
+                    continue;
+                }
+            }
+
             for (const boek of volleBoeken) {
                 const esc = boek.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 const re = new RegExp(`\\b${esc}\\s+(\\d+\\s*:\\s*[\\d,\\-\\sen]+)`, 'i');
@@ -182,17 +208,6 @@
                 }
             }
             if (matched) continue;
-
-            const liedMatch = schoon.match(/\b(DNP\s*(?:Psalm|Ps\.?)\s*\d+|Psalm(?:en)?\s*\d+|Ps\.?\s*\d+|Weerklank(?:\s+Lied)?\s*\d+|WK\s*\d+|Op\s+Toonhoogte\s*\d+|OTH\s*\d+|Opwekking\s*\d+|Opw\.?\s*\d+|Liedboek\s*\d+|Lied\s*\d+|Gezang\s*\d+|Gez\.?\s*\d+|ELB\s*\d+|Joh\.?\s*de\s*Heer\s*\d+|JdH\s*\d+|Hemelhoog\s*\d+|HH\s*\d+|Sela\s+[^\d,;]+)\b/i);
-            if (liedMatch) {
-                let basis = liedMatch[1].replace(/\s+/g, ' ').trim();
-                if (expandeer) {
-                    basis = expandeer(basis);
-                }
-                const rest = schoon.slice(liedMatch.index + liedMatch[0].length);
-                const verzen = extractVerzen ? extractVerzen(rest || schoon) : [];
-                resultaten.push({ type: 'Zang', titel: basis, origineel: schoon, verzen });
-            }
         }
         return resultaten;
     }

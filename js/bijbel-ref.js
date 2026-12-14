@@ -247,7 +247,7 @@
         }
 
         let ref = invoer
-            .replace(/^\s*(?:(?:\d+e\s+)?schriftlezing|bijbellezing|bijbeltekst|lezing(?:\s+(?:ot|nt))?)\s*[:\-]\s*/i, '')
+            .replace(/^\s*(?:(?:\d+e\s+)?(?:schriftlezing|bijbellezing|bijbeltekst|lezing(?:\s+(?:ot|nt))?))\s*[:\-]\s*/i, '')
             .replace(/\s*\((?:HSV|NBV21|NBV|SV|BGT|NBG51|Naardense)\)\s*/gi, ' ')
             .replace(/[–—]/g, '-')
             .replace(/\s+/g, ' ')

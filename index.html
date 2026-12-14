@@ -7849,6 +7849,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 const eindTitel = `${basisTitel}${versAanduiding}`;
 
                 if (dbRes && dbRes.inCloud && dbRes.tekst && dbRes.tekst.trim()) {
+                    const echteDbBasis = dbRes.basisTitel || basisTitel;
                     let liedTekst = dbRes.tekst;
                     let ontbrekendeVerzen = [];
                     if (vNummers.length > 0 && typeof window.filterVerzenUitVolledigLied === 'function') {
@@ -7860,7 +7861,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                     liturgieVolgorde.push({
                         type: 'Zang',
                         titel: eindTitel,
-                        basisTitel,
+                        basisTitel: echteDbBasis,
                         geselecteerdeVerzen: vNummers.length > 0 ? vNummers : (dbRes.versNummers || []),
                         gevraagdeVerzen: vNummers,
                         ontbrekendeVerzen,
@@ -10642,9 +10643,11 @@ Bijbelliederen`;
             let volledigeTekstVoorDb = nieuweTekst;
             let automatischGefilterd = false;
             let gevondenVerzenLijst = null;
+            let resterendOntbrekend = [];
 
             if (tijdelijkeType === 'Zang' && nieuweTekst && gevraagdeVerzen.length > 0 && typeof window.filterVerzenUitVolledigLied === 'function') {
                 const filterRes = window.filterVerzenUitVolledigLied(nieuweTekst, gevraagdeVerzen);
+                resterendOntbrekend = filterRes.ontbrekendeVerzen || [];
                 // Filter automatisch als het item leeg/ontbrekend was OF als de gebruiker duidelijk meer coupletten plakte dan gevraagd
                 if (window._wasLeegZangItem || filterRes.alleBlokken.length > gevraagdeVerzen.length) {
                     volledigeTekstVoorDb = filterRes.opgeschoondeVolledigeTekst;
@@ -10658,7 +10661,11 @@ Bijbelliederen`;
             liturgieVolgorde[huidigeBewerkIndex].tekst = tekstVoorDia;
             liturgieVolgorde[huidigeBewerkIndex].titel = nieuweTitel;
             delete liturgieVolgorde[huidigeBewerkIndex].ontbreektInDb;
-            delete liturgieVolgorde[huidigeBewerkIndex].ontbrekendeVerzen;
+            if (resterendOntbrekend.length > 0) {
+                liturgieVolgorde[huidigeBewerkIndex].ontbrekendeVerzen = [...resterendOntbrekend];
+            } else {
+                delete liturgieVolgorde[huidigeBewerkIndex].ontbrekendeVerzen;
+            }
 
             const schoneBasisTitel = (window._huidigeVerzenData && window._huidigeVerzenData.basisTitel)
                 ? window._huidigeVerzenData.basisTitel
@@ -13315,21 +13322,36 @@ Bijbelliederen`;
             item.isNieuwIngevuld = true;
             const verzen = window.haalLiedVerzenOp(item.titel, val);
 
-            // Indien er al versnummers uit de liturgie bekend waren, behoud die
+            // Indien er al versnummers uit de liturgie bekend waren, behoud die en check direct op nog ontbrekende verzen
             if ((!item.geselecteerdeVerzen || item.geselecteerdeVerzen.length === 0) && item.gevondenVerzen && item.gevondenVerzen.length > 0) {
                 item.geselecteerdeVerzen = [...item.gevondenVerzen];
             }
+            const gevraagdeInline = (Array.isArray(item.geselecteerdeVerzen) && item.geselecteerdeVerzen.length > 0)
+                ? item.geselecteerdeVerzen
+                : (Array.isArray(item.gevondenVerzen) ? item.gevondenVerzen : []);
+            if (gevraagdeInline.length > 0 && typeof window.filterVerzenUitVolledigLied === 'function') {
+                item.ontbrekendeVerzen = window.filterVerzenUitVolledigLied(val, gevraagdeInline).ontbrekendeVerzen || [];
+            } else {
+                item.ontbrekendeVerzen = [];
+            }
+            const nogMist = item.ontbrekendeVerzen.length > 0;
 
             if (badgeEl) {
-                badgeEl.className = "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-emerald-200/50";
-                badgeEl.innerText = "✨ Tekst ingevuld";
+                if (nogMist) {
+                    badgeEl.className = "text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-amber-300/70";
+                    badgeEl.innerText = `⚠️ Mist nog vers ${item.ontbrekendeVerzen.join(', ')}`;
+                } else {
+                    badgeEl.className = "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-emerald-200/50";
+                    badgeEl.innerText = "✨ Tekst compleet";
+                }
             }
             if (feedbackEl) {
                 feedbackEl.classList.remove('hidden');
                 const gekozenStr = (item.geselecteerdeVerzen && item.geselecteerdeVerzen.length > 0)
                     ? ` · Verzen ${item.geselecteerdeVerzen.join(', ')} actief`
                     : ' · Alle coupletten actief';
-                feedbackEl.innerHTML = `✓ <b>${verzen.length} couplet(ten)</b> herkend${gekozenStr} · Wordt direct opgeslagen in Cloud!`;
+                const mistWaarschuwing = nogMist ? ` · <span class="text-amber-700 dark:text-amber-300">⚠️ Vers ${escapeHtml(item.ontbrekendeVerzen.join(', '))} staat nog niet in deze tekst!</span>` : ' · Wordt direct opgeslagen in Cloud!';
+                feedbackEl.innerHTML = `✓ <b>${verzen.length} couplet(ten)</b> herkend${gekozenStr}${mistWaarschuwing}`;
             }
             if (chipContainer) {
                 chipContainer.classList.remove('hidden');
@@ -13491,6 +13513,7 @@ ${veiligeTekst}
                     if (dbResult.inCloud) {
                         entry.inCloud = true;
                         entry.definitieveTekst = dbResult.tekst;
+                        if (dbResult.basisTitel) entry.dbBasisTitel = dbResult.basisTitel;
                         if (Array.isArray(entry.gevondenVerzen) && entry.gevondenVerzen.length > 0 && typeof window.filterVerzenUitVolledigLied === 'function') {
                             const fCheck = window.filterVerzenUitVolledigLied(dbResult.tekst, entry.gevondenVerzen);
                             entry.ontbrekendeVerzen = fCheck.ontbrekendeVerzen || [];
@@ -13835,7 +13858,7 @@ ${veiligeTekst}
                         type: "Zang",
                         titel: gebouwd.titel,
                         tekst: gebouwd.tekst,
-                        basisTitel: gebouwd.basisTitel || item.titel,
+                        basisTitel: item.dbBasisTitel || gebouwd.basisTitel || item.titel,
                         geselecteerdeVerzen: gebouwd.verzen,
                         gevraagdeVerzen: gevraagde,
                         ontbrekendeVerzen: mistVerzen ? [...item.ontbrekendeVerzen] : []
