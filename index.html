@@ -6999,11 +6999,21 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         }
     };
 
+    window.updateMeeleesDruppelIcoon = function() {
+        const dock = document.getElementById('meeleesFloatingDock');
+        const btn = document.getElementById('meeleesDruppelBtn');
+        if (!dock || !btn) return;
+        const isCollapsed = dock.classList.contains('meelees-dock-collapsed');
+        btn.textContent = isCollapsed ? '⋯' : '↑';
+        btn.title = isCollapsed ? 'Open lettergrootte & terug naar boven' : 'Terug naar boven';
+    };
+
     window.klikMeeleesDruppel = function() {
         const dock = document.getElementById('meeleesFloatingDock');
         if (!dock) return;
         if (dock.classList.contains('meelees-dock-collapsed')) {
             dock.classList.remove('meelees-dock-collapsed');
+            window.updateMeeleesDruppelIcoon();
             return;
         }
         const overlay = window._huidigeMeeleesOverlay;
@@ -7284,7 +7294,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                         `<button type="button" onclick="window.wijzigMeeleesFontSize(10)" title="Tekst vergroten" style="background:transparent;border:none;cursor:pointer;font-size:14px;font-weight:800;color:${dockColor};padding:5px 8px;border-radius:9999px;-webkit-tap-highlight-color:transparent;flex-shrink:0;${meeleesZoom >= 200 ? 'opacity:0.35;pointer-events:none;' : ''}">A+</button>` +
                         `<span style="opacity:0.2;padding:0 2px;flex-shrink:0;">|</span>` +
                     `</div>` +
-                    `<button type="button" onclick="window.klikMeeleesDruppel()" title="Open lettergrootte of ga naar boven" style="width:34px;height:34px;border-radius:9999px;background:transparent;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:${dockColor};-webkit-tap-highlight-color:transparent;flex-shrink:0;">↑</button>` +
+                    `<button type="button" id="meeleesDruppelBtn" onclick="window.klikMeeleesDruppel()" title="Terug naar boven" style="width:34px;height:34px;border-radius:9999px;background:transparent;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;color:${dockColor};-webkit-tap-highlight-color:transparent;flex-shrink:0;">↑</button>` +
                 `</div>` +
             `</div>`;
 
@@ -7298,12 +7308,14 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 const pos = Math.max(overlay.scrollTop || 0, window.scrollY || 0);
                 if (Math.abs(pos - lastScrollPos) > 4) {
                     dock.classList.toggle('meelees-dock-collapsed', pos > 24);
+                    window.updateMeeleesDruppelIcoon();
                     lastScrollPos = pos;
                 }
             };
             overlay.addEventListener('scroll', handleScroll, { passive: true });
             window.addEventListener('scroll', handleScroll, { passive: true });
         }
+        window.updateMeeleesDruppelIcoon();
     }
 
     window.wijzigMeeleesFontSize = function(delta) {
