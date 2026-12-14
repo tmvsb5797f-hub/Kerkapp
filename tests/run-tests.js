@@ -475,5 +475,29 @@ test('Ontbrekende verzen (bijv. vers 5 mist bij vraag 4, 5) worden gedetecteerd 
     assert.ok(html.includes('window.slaAlleOntbrekendeLiederenOp'), 'slaAlleOntbrekendeLiederenOp ontbreekt');
 });
 
+test('Foutgevoeligheden: bundelvarianten, 1 t/m 3 verzen, Preflight ontbrekendeVerzen en bibliotheek-logboek', () => {
+    // 1. Weerklank Lied 111 <-> Weerklank 111
+    const mockDb = { 'Weerklank 111': '1.\nNu daagt het in het oosten' };
+    const found = liederenEngine.zoekLiedInDatabase('Weerklank Lied 111: 1', mockDb);
+    assert.strictEqual(found.inCloud, true, 'Weerklank Lied 111 moet Weerklank 111 vinden');
+
+    // 2. 1 t/m 3 en 5
+    assert.deepStrictEqual(liederenEngine.extractVersNummersUitTitel('Psalm 84: 1 t/m 3 en 5'), [1, 2, 3, 5]);
+
+    // 3. Preflight vangt gedeeltelijk ontbrekende verzen af
+    const pf = preflightCheck.evalueerLiturgieRapport(
+        [{ type: 'Zang', titel: 'Weerklank Lied 111: 4, 5', tekst: '4.\nDe zonne', geselecteerdeVerzen: [4], ontbrekendeVerzen: [5] }],
+        '2026-12-20',
+        'Ds. X'
+    );
+    assert.strictEqual(pf.heeftFouten, true, 'Preflight moet ontbrekende verzen als fout markeren');
+
+    // 4. Bibliotheek-logboek zonder accounts aanwezig
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes('window.getBeamerAfzenderLabel'), 'getBeamerAfzenderLabel ontbreekt');
+    assert.ok(html.includes('window.logBibliotheekActiviteit'), 'logBibliotheekActiviteit ontbreekt');
+    assert.ok(html.includes('window.toggleBibliotheekLogPaneel'), 'toggleBibliotheekLogPaneel ontbreekt');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

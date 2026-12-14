@@ -653,6 +653,16 @@
             e.preventDefault();
             toonFout('');
 
+            // Neem een eventueel nog niet-toegevoegd laatste lied of preek-dia automatisch mee
+            const onverwerktLiedNr = (document.getElementById('liedNummerInput')?.value || '').trim();
+            if (onverwerktLiedNr) {
+                voegLiedToe();
+            }
+            const onverwerktPreekTekst = (document.getElementById('preekTekstInput')?.value || '').trim();
+            if (onverwerktPreekTekst) {
+                voegPreekDiaToe();
+            }
+
             const gemeente = (document.getElementById('gemeenteSelect')?.value || STANDAARD_GEMEENTE).trim();
             const voorganger = (document.getElementById('voorgangerInput')?.value || '').trim();
             const datum = (document.getElementById('datumInput')?.value || '').trim();

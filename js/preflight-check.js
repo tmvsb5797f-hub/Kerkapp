@@ -87,6 +87,7 @@
         // 4. Liederen & Verzen inspectie
         const liedItems = items.filter(it => it && (it.type === 'Zang' || it.type === 'Lied'));
         const ontbrekendeVerzen = [];
+        const gedeeltelijkOntbrekendeVerzen = [];
         const legeLiederen = [];
         items.forEach((it, idx) => {
             if (!it || (it.type !== 'Zang' && it.type !== 'Lied')) return;
@@ -94,10 +95,30 @@
             if (Array.isArray(it.geselecteerdeVerzen) && it.geselecteerdeVerzen.length === 0) {
                 ontbrekendeVerzen.push({ titel: it.titel || `Lied #${idx + 1}`, index: idx });
             }
+            if (Array.isArray(it.ontbrekendeVerzen) && it.ontbrekendeVerzen.length > 0 && hasTekst) {
+                gedeeltelijkOntbrekendeVerzen.push({
+                    titel: it.titel || `Lied #${idx + 1}`,
+                    verzen: it.ontbrekendeVerzen.join(', '),
+                    index: idx
+                });
+            }
             if (!hasTekst) {
                 legeLiederen.push({ titel: it.titel || `Lied #${idx + 1}`, index: idx });
             }
         });
+
+        if (gedeeltelijkOntbrekendeVerzen.length > 0) {
+            foutenAantal++;
+            checks.push({
+                categorie: 'liederen',
+                status: 'error',
+                titel: 'Lied mist gevraagde verzen',
+                beschrijving: gedeeltelijkOntbrekendeVerzen.map(x => `${x.titel} (mist vers ${x.verzen})`).join('; ') + '.',
+                actieTekst: 'Heel lied aanvullen',
+                actieType: 'bewerk_dia',
+                diaIndex: gedeeltelijkOntbrekendeVerzen[0].index
+            });
+        }
 
         if (ontbrekendeVerzen.length > 0) {
             foutenAantal++;
@@ -110,7 +131,7 @@
                 actieType: 'kies_vers',
                 diaIndex: ontbrekendeVerzen[0].index
             });
-        } else if (liedItems.length > 0) {
+        } else if (liedItems.length > 0 && gedeeltelijkOntbrekendeVerzen.length === 0 && legeLiederen.length === 0) {
             checks.push({
                 categorie: 'liederen',
                 status: 'ok',

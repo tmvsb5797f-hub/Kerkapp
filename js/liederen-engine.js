@@ -58,19 +58,21 @@
         if (!titel || typeof titel !== 'string') return [];
         const t = titel.trim();
         let deel = '';
-        const m1 = t.match(/(?:vers(?:en)?|vs\.?|couplet(?:ten)?)\s+([\d,\s\-–—en&]+)$/i);
+        const m1 = t.match(/(?:vers(?:en)?|vs\.?|couplet(?:ten)?)\s+([\d,\s\-–—en&t/moot]+)$/i);
         if (m1) {
             deel = m1[1];
         } else {
-            const m2 = t.match(/:\s*([\d,\s\-–—en&]+)$/);
+            const m2 = t.match(/:\s*([\d,\s\-–—en&t/moot]+)$/i);
             if (m2) deel = m2[1];
             else {
-                const m3 = t.match(/\(([\d,\s\-–—en&]+)\)$/);
+                const m3 = t.match(/\(([\d,\s\-–—en&t/moot]+)\)$/i);
                 if (m3) deel = m3[1];
             }
         }
         if (!deel) return [];
-        const schoon = deel.replace(/\ben\b|&/gi, ',');
+        const schoon = deel
+            .replace(/\s*(?:t\/m|tot\s+en\s+met|tot)\s*/gi, '-')
+            .replace(/\ben\b|&/gi, ',');
         const nummers = [];
         schoon.split(',').forEach(part => {
             const p = part.trim();
@@ -255,15 +257,42 @@
             return { inCloud: true, tekst, versNummers: verzen.map((_, i) => i + 1), basisTitel: gevondenKey };
         };
 
-        let resultaat = zoekMultiVers(baseTitel);
-        if (!resultaat && baseTitel !== genormaliseerd) {
-            resultaat = zoekMultiVers(genormaliseerd);
+        // Bouw automatische bundelvarianten (bijv. "Weerklank Lied 111" <-> "Weerklank 111", "Opwekking Lied 710" <-> "Opwekking 710")
+        const kandidaten = [baseTitel];
+        if (genormaliseerd && genormaliseerd !== baseTitel) kandidaten.push(genormaliseerd);
+
+        const voegVariantToe = (v) => {
+            if (v && !kandidaten.includes(v)) kandidaten.push(v);
+        };
+        if (/^Weerklank\s+Lied\s+(\d+[a-z]?)$/i.test(baseTitel)) {
+            voegVariantToe(baseTitel.replace(/^Weerklank\s+Lied\s+/i, 'Weerklank '));
+        } else if (/^Weerklank\s+(\d+[a-z]?)$/i.test(baseTitel)) {
+            voegVariantToe(baseTitel.replace(/^Weerklank\s+/i, 'Weerklank Lied '));
+        }
+        if (/^Opwekking\s+Lied\s+(\d+[a-z]?)$/i.test(baseTitel)) {
+            voegVariantToe(baseTitel.replace(/^Opwekking\s+Lied\s+/i, 'Opwekking '));
+        } else if (/^Opwekking\s+(\d+[a-z]?)$/i.test(baseTitel)) {
+            voegVariantToe(baseTitel.replace(/^Opwekking\s+/i, 'Opwekking Lied '));
+        }
+        if (/^Liedboek\s+(\d+[a-z]?)$/i.test(baseTitel)) {
+            voegVariantToe(baseTitel.replace(/^Liedboek\s+/i, 'Lied '));
+        } else if (/^Lied\s+(\d+[a-z]?)$/i.test(baseTitel)) {
+            voegVariantToe(baseTitel.replace(/^Lied\s+/i, 'Liedboek '));
+        }
+        if (/^Op\s+Toonhoogte\s+(\d+[a-z]?)$/i.test(baseTitel)) {
+            voegVariantToe(baseTitel.replace(/^Op\s+Toonhoogte\s+/i, 'OTH '));
+        }
+
+        let resultaat = null;
+        for (const k of kandidaten) {
+            resultaat = zoekMultiVers(k);
+            if (resultaat) break;
         }
         if (!resultaat) {
-            resultaat = vindDirecteMatch(baseTitel);
-        }
-        if (!resultaat && baseTitel !== genormaliseerd) {
-            resultaat = vindDirecteMatch(genormaliseerd);
+            for (const k of kandidaten) {
+                resultaat = vindDirecteMatch(k);
+                if (resultaat) break;
+            }
         }
 
         return resultaat || { inCloud: false, tekst: '', versNummers: [] };

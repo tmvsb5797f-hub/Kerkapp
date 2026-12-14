@@ -1557,6 +1557,11 @@
             </div>
             
             <div class="flex items-center gap-1.5 sm:gap-2">
+                <!-- Activiteitenlogboek knop (wie heeft wat toegevoegd, zonder accounts) -->
+                <button type="button" onclick="window.toggleBibliotheekLogPaneel()" id="bibliotheekLogBtn" class="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/50 text-xs font-bold transition-all active:scale-95 shadow-2xs flex items-center gap-1.5 cursor-pointer" title="Bekijk wie recent liederen heeft toegevoegd of bijgewerkt">
+                    <span>📜</span>
+                    <span class="hidden sm:inline">Logboek</span>
+                </button>
                 <!-- Download Database Menu -->
                 <div class="relative" id="dbDownloadMenuWrapper">
                     <button type="button" onclick="window.toggleDbDownloadMenu(event)" class="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 text-xs font-bold transition-all active:scale-95 shadow-2xs flex items-center gap-1.5 cursor-pointer" title="Download de volledige liederen database (JSON, TXT of Excel CSV)">
@@ -8318,7 +8323,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             const gefilterd = [];
             snap.forEach(doc => {
                 const d = doc.data();
-                if (d.bron === 'dominee') return; // Dominee-inzendingen staan in de eigen Dominee-inbox
+                if (d.bron === 'dominee' || d.bron === 'systeem_log' || doc.id === '__bibliotheek_log__') return; // Dominee-inzendingen & logboek horen niet in het gewone archief
                 // Backwards compatibility: documenten zonder 'gemeente' horen bij Bethelkerk Maassluis
                 const docGem = d.gemeente || STANDAARD_GEMEENTE;
                 const isWaste = (!d.datum || d.datum === 'Zonder datum') && !d.voorganger && (!d.items || d.items.length === 0);
@@ -9602,13 +9607,131 @@ Bijbelliederen`;
         });
     }
 
+    window.getBeamerAfzenderLabel = function() {
+        let devId = '';
+        try {
+            devId = localStorage.getItem('kerkapp_device_tag') || '';
+            if (!devId) {
+                const ua = navigator.userAgent || '';
+                const plat = /iPad/i.test(ua) ? 'iPad' : (/iPhone/i.test(ua) ? 'iPhone' : (/Macintosh|Mac OS/i.test(ua) ? 'Mac' : (/Windows/i.test(ua) ? 'Windows' : (/Android/i.test(ua) ? 'Android' : 'Apparaat'))));
+                const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+                devId = `${plat} #${rand}`;
+                localStorage.setItem('kerkapp_device_tag', devId);
+            }
+        } catch (e) { devId = 'Apparaat'; }
+
+        let naam = '';
+        try { naam = (localStorage.getItem('kerkapp_gebruiker_naam') || '').trim(); } catch (e) {}
+        return naam ? `${naam} (${devId})` : devId;
+    };
+
+    window.slaBeamerGebruikerNaamOp = function(val) {
+        const schoon = String(val || '').trim().slice(0, 40);
+        try {
+            if (schoon) localStorage.setItem('kerkapp_gebruiker_naam', schoon);
+            else localStorage.removeItem('kerkapp_gebruiker_naam');
+        } catch (e) {}
+        const lbl = document.getElementById('bibliotheekAfzenderPreview');
+        if (lbl) lbl.textContent = window.getBeamerAfzenderLabel();
+    };
+
+    window.logBibliotheekActiviteit = async function(titel, actie, verzenAantal) {
+        if (!titel || titel.startsWith('__') || titel.startsWith('_') || typeof db === 'undefined' || !db) return;
+        try {
+            if (typeof authKlaar !== 'undefined') await authKlaar;
+            const gemeente = (typeof window.getActieveGemeente === 'function') ? window.getActieveGemeente() : STANDAARD_GEMEENTE;
+            const entry = {
+                titel: String(titel).slice(0, 120),
+                actie: actie || 'nieuw',
+                verzenAantal: verzenAantal || 0,
+                gemeente,
+                afzender: window.getBeamerAfzenderLabel(),
+                tijdstip: Date.now()
+            };
+            const ref = db.collection('liturgieen').doc('__bibliotheek_log__');
+            const snap = await ref.get();
+            const bestaand = (snap.exists && Array.isArray(snap.data()?.entries)) ? snap.data().entries : [];
+            const bijgewerkt = [entry, ...bestaand].slice(0, 100);
+            await ref.set({ bron: 'systeem_log', entries: bijgewerkt, bijgewerktOp: Date.now() }, { merge: true });
+        } catch (e) {}
+    };
+
+    window.toggleBibliotheekLogPaneel = async function() {
+        const modal = document.getElementById('liederenBeheerModal');
+        if (!modal) return;
+        let paneel = document.getElementById('bibliotheekLogPaneel');
+        if (!paneel) {
+            const header = modal.querySelector('.border-b');
+            if (!header) return;
+            paneel = document.createElement('div');
+            paneel.id = 'bibliotheekLogPaneel';
+            paneel.className = 'hidden px-4 sm:px-5 py-3.5 bg-amber-50/60 dark:bg-amber-950/25 border-b border-amber-200/70 dark:border-amber-800/40 space-y-2.5 flex-shrink-0 max-h-64 overflow-y-auto';
+            header.insertAdjacentElement('afterend', paneel);
+        }
+        const wordtOpen = paneel.classList.contains('hidden');
+        paneel.classList.toggle('hidden', !wordtOpen);
+        if (!wordtOpen) return;
+
+        let opgeslagenNaam = '';
+        try { opgeslagenNaam = localStorage.getItem('kerkapp_gebruiker_naam') || ''; } catch (e) {}
+
+        paneel.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-xs font-bold text-amber-950 dark:text-amber-100">📜 Recente bibliotheek-activiteit</span>
+                    <span class="text-[11px] text-amber-800/80 dark:text-amber-300/80">Jouw kenmerk: <strong id="bibliotheekAfzenderPreview">${escapeHtml(window.getBeamerAfzenderLabel())}</strong></span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <input type="text" value="${escapeHtml(opgeslagenNaam)}" oninput="window.slaBeamerGebruikerNaamOp(this.value)" placeholder="Jouw naam (optioneel, bijv. Sem)" class="px-2.5 py-1 rounded-lg text-xs bg-white dark:bg-[#2C2C2E] dark:text-white border border-amber-200 dark:border-white/15 w-48 focus:outline-none focus:border-[#007AFF]"/>
+                    <button type="button" onclick="window.toggleBibliotheekLogPaneel()" class="px-2 py-1 rounded-lg text-xs font-semibold text-gray-500 hover:bg-black/5 cursor-pointer">✕</button>
+                </div>
+            </div>
+            <div id="bibliotheekLogLijst" class="space-y-1.5 text-xs text-gray-600 dark:text-gray-300">Laden...</div>
+        `;
+
+        const lijstEl = document.getElementById('bibliotheekLogLijst');
+        try {
+            if (typeof authKlaar !== 'undefined') await authKlaar;
+            const snap = await db.collection('liturgieen').doc('__bibliotheek_log__').get();
+            const entries = (snap.exists && Array.isArray(snap.data()?.entries)) ? snap.data().entries : [];
+            if (entries.length === 0) {
+                lijstEl.innerHTML = '<p class="text-[11px] text-gray-400 py-2">Nog geen toevoegingen gelogd. Zodra iemand een lied toevoegt of aanpast, verschijnt dat hier automatisch.</p>';
+                return;
+            }
+            lijstEl.innerHTML = entries.slice(0, 30).map(e => {
+                const d = e.tijdstip ? new Date(e.tijdstip) : null;
+                const tijd = d ? d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : '';
+                const badge = e.actie === 'bijgewerkt'
+                    ? '<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">Bijgewerkt</span>'
+                    : '<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">Nieuw</span>';
+                return `<div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/90 dark:bg-[#2C2C2E] border border-black/[0.05] dark:border-white/10">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        ${badge}
+                        <span class="font-bold text-[#1D1D1F] dark:text-white truncate">${escapeHtml(e.titel)}</span>
+                        ${e.verzenAantal ? `<span class="text-[10px] text-gray-400">(${e.verzenAantal} verzen)</span>` : ''}
+                    </div>
+                    <div class="text-[11px] text-gray-500 dark:text-gray-400 flex items-center gap-2 shrink-0">
+                        <span>${escapeHtml(e.gemeente || '')}</span>
+                        <span>·</span>
+                        <span class="font-semibold text-gray-700 dark:text-gray-200">${escapeHtml(e.afzender || '')}</span>
+                        <span>·</span>
+                        <span>${escapeHtml(tijd)}</span>
+                    </div>
+                </div>`;
+            }).join('');
+        } catch (err) {
+            lijstEl.innerHTML = '<p class="text-[11px] text-red-500 py-2">Kon activiteitenlogboek niet laden.</p>';
+        }
+    };
+
   async function slaLiedOpInCloud(titel, tekst, stil = false) {
         // Interne systeemsleutels (zoals __meelees_geschiedenis...__ en __week_tikkie...__) bevatten JSON en mogen nooit als liedtekst worden genormaliseerd of een toast triggeren
         const isSysteemSleutel = typeof titel === 'string' && (titel.startsWith('__') || titel.startsWith('_'));
+        const bestondAl = !isSysteemSleutel && Boolean(window.liederenDatabase && window.liederenDatabase[titel]);
         // Zorg dat opmaaktekens (** of <b>) nooit in de database terechtkomen; trek coupletkopjes (zoals "Psalm 102:1") automatisch recht naar "1."
         let schoneTekst = (tekst || "").replace(/\*\*/g, '').replace(/<\/?b>/gi, '').trim();
         if (!isSysteemSleutel && typeof window.normaliseerLiedTekstKopjes === 'function') {
-            schoneTekst = window.normaliseerLiedTekstKopjes(schoneTekst);
+            schoneTekst = window.normaliseerLiedTekstKopjes(schoneTekst, titel);
         }
         window.liederenDatabase[titel] = schoneTekst;
         // Lokale cache meteen bijwerken zodat het nieuwe lied direct beschikbaar is.
@@ -9616,12 +9739,17 @@ Bijbelliederen`;
         
         try {
             const huidigeGem = window.getActieveGemeente ? window.getActieveGemeente() : "Bethelkerk Maassluis";
+            const afzender = window.getBeamerAfzenderLabel ? window.getBeamerAfzenderLabel() : '';
             const res = await fetch(DATA_URL + "/liederen", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ id: titel, tekst: schoneTekst, toegevoegd_door: huidigeGem })
+                body: JSON.stringify({ id: titel, tekst: schoneTekst, toegevoegd_door: afzender ? `${huidigeGem} · ${afzender}` : huidigeGem })
             });
             if (!res.ok) throw new Error("status " + res.status);
+            if (!isSysteemSleutel) {
+                const verzenCount = schoneTekst ? schoneTekst.split(/\n[ \t]*\n/).filter(v => v.trim()).length : 0;
+                window.logBibliotheekActiviteit(titel, bestondAl ? 'bijgewerkt' : 'nieuw', verzenCount);
+            }
             if (!stil && !isSysteemSleutel) {
                 window.toonToast(`'${titel}' succesvol opgeslagen in de database!`, "success");
             }
@@ -11073,18 +11201,26 @@ Bijbelliederen`;
     }
 
     async function haalBijbelViaAI(referentie) {
+        let netteRef = (referentie || '').replace(/\s*\(HSV\)\s*/gi, '').trim();
+        if (window.BijbelRef && typeof window.BijbelRef.parseBijbelReferentie === 'function') {
+            const parsed = window.BijbelRef.parseBijbelReferentie(netteRef);
+            if (parsed && parsed.geldig && parsed.genormaliseerd) {
+                netteRef = parsed.genormaliseerd;
+            }
+        }
+
         const preview = document.getElementById('previewVak');
         preview.innerHTML = `
             <div class="flex flex-col items-center justify-center gap-2">
-                <span class="text-[#007AFF] font-medium animate-pulse text-[12px]">HSV ophalen: <b>${escapeHtml(referentie)}</b>...</span>
+                <span class="text-[#007AFF] font-medium animate-pulse text-[12px]">HSV ophalen: <b>${escapeHtml(netteRef)}</b>...</span>
             </div>`;
 
         // 1. Eerst proberen via snelle bolls.life API
         try {
-            const apiTekst = await haalBijbelViaAPI(referentie);
+            const apiTekst = await haalBijbelViaAPI(netteRef);
             if (apiTekst && apiTekst.length > 10) {
                 preview.innerHTML = `<div class="text-white text-[11px] text-center px-4 italic opacity-80 whitespace-pre-line">${escapeHtml(apiTekst.split('\n').slice(0, 4).join('\n'))}...</div>`;
-                window.toonControleModal(referentie + " (HSV)", apiTekst, "Schriftlezing");
+                window.toonControleModal(netteRef + " (HSV)", apiTekst, "Schriftlezing");
                 return;
             }
         } catch(e) { console.warn("Bijbel API niet bereikbaar:", e); }
@@ -11092,7 +11228,7 @@ Bijbelliederen`;
         // 2. GEEN Gemini AI bijbelteksten (volgens gebruikersinstructie):
         // Toon direct de pop-up "Bijbel API error! Vul zelf de teksten in" met een invoer wolk!
         preview.innerHTML = `<div class="flex flex-col items-center justify-center gap-2"><span class="text-[#FF3B30] font-medium text-[12px]">Bijbel API error — vul zelf de tekst in via de pop-up.</span></div>`;
-        window.toonBijbelFoutInvoer(referentie);
+        window.toonBijbelFoutInvoer(netteRef);
     }
 
     // --- DATUMKIEZER ---
@@ -13365,23 +13501,23 @@ ${veiligeTekst}
                         entry.ontbrekendeVerzen = Array.isArray(entry.gevondenVerzen) ? [...entry.gevondenVerzen] : [];
                     }
                 } else {
-                    const zoekTitel = entry.titel.replace(" (HSV)", "").trim();
-                    const fetchCtrl = new AbortController();
-                    const fetchTimer = setTimeout(() => fetchCtrl.abort(), 6000);
-                    const onMainAbort = () => fetchCtrl.abort();
-                    abortCtrl.signal.addEventListener('abort', onMainAbort, { once: true });
-                    try {
-                        const r = await fetch(DATA_URL + "/bijbel_hsv?id=" + encodeURIComponent(zoekTitel), { signal: fetchCtrl.signal });
-                        const d = r.ok ? await r.json() : { gevonden: false };
-                        if (d.gevonden && d.tekst) {
-                            entry.definitieveTekst = d.tekst;
-                            entry.inCloud = true;
+                    let zoekTitel = entry.titel.replace(" (HSV)", "").trim();
+                    if (window.BijbelRef && typeof window.BijbelRef.parseBijbelReferentie === 'function') {
+                        const parsedB = window.BijbelRef.parseBijbelReferentie(zoekTitel);
+                        if (parsedB && parsedB.geldig && parsedB.genormaliseerd) {
+                            zoekTitel = parsedB.genormaliseerd;
+                            entry.titel = zoekTitel;
                         }
-                    } catch (e) {
-                    } finally {
-                        clearTimeout(fetchTimer);
-                        abortCtrl.signal.removeEventListener('abort', onMainAbort);
                     }
+                    try {
+                        if (typeof haalBijbelViaAPI === 'function') {
+                            const apiTekst = await haalBijbelViaAPI(zoekTitel);
+                            if (apiTekst && apiTekst.trim()) {
+                                entry.definitieveTekst = apiTekst;
+                                entry.inCloud = true;
+                            }
+                        }
+                    } catch (e) {}
                 }
             }));
 
