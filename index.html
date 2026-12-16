@@ -7328,6 +7328,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             overlay._meeleesDockScrollBound = true;
             let lastScrollPos = 0;
             const handleScroll = () => {
+                if (window._meeleesDockLockUntil && Date.now() < window._meeleesDockLockUntil) return;
                 const dock = document.getElementById('meeleesFloatingDock');
                 if (!dock) return;
                 const pos = Math.max(overlay.scrollTop || 0, window.scrollY || 0);
@@ -7347,12 +7348,16 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         let zoom = parseInt(localStorage.getItem('meeleesZoom') || '100', 10);
         zoom = Math.max(80, Math.min(200, zoom + delta));
         localStorage.setItem('meeleesZoom', zoom.toString());
+        window._meeleesDockLockUntil = Date.now() + 550;
         if (window._huidigeMeeleesData && window._huidigeMeeleesOverlay) {
             const scrollPos = window._huidigeMeeleesOverlay.scrollTop || window.scrollY || 0;
             renderMeelees(window._huidigeMeeleesData, window._huidigeMeeleesOverlay);
             if (window._huidigeMeeleesOverlay) {
                 window._huidigeMeeleesOverlay.scrollTop = scrollPos;
             }
+            const dock = document.getElementById('meeleesFloatingDock');
+            if (dock) dock.classList.remove('meelees-dock-collapsed');
+            if (typeof window.updateMeeleesDruppelIcoon === 'function') window.updateMeeleesDruppelIcoon();
         }
     };
 
@@ -10118,12 +10123,12 @@ Bijbelliederen`;
                     cDatum.textContent = ok ? `Dienst: ${datumVal || 'Datum ingevuld'}` : 'Datum & Voorganger nog leeg';
                 }
 
-                const ontbrekendeLiederen = items.filter(it => it.type === 'Zang' && (!it.tekst || it.tekst.trim().length === 0));
+                const ontbrekendeLiederen = items.filter(it => it.type === 'Zang' && (!it.tekst || it.tekst.trim().length === 0 || (Array.isArray(it.ontbrekendeVerzen) && it.ontbrekendeVerzen.length > 0)));
                 const cLiederen = document.getElementById('islandCheckLiederen');
                 if (cLiederen) {
                     const ok = ontbrekendeLiederen.length === 0 && items.length > 0;
                     cLiederen.parentElement.className = ok ? 'flex items-center gap-1.5 text-emerald-400' : 'flex items-center gap-1.5 text-amber-400';
-                    cLiederen.textContent = ok ? `Alle ${items.filter(it => it.type === 'Zang').length} liederen compleet` : (items.length === 0 ? 'Nog geen items toegevoegd' : `${ontbrekendeLiederen.length} liederen missen tekst`);
+                    cLiederen.textContent = ok ? `Alle ${items.filter(it => it.type === 'Zang').length} liederen compleet` : (items.length === 0 ? 'Nog geen items toegevoegd' : `${ontbrekendeLiederen.length} lied(eren) missen tekst of verzen`);
                 }
 
                 const heeftTikkie = items.some(it => it.type === 'Collecte' || it.type === 'QR' || it.isCollecte);
@@ -10160,6 +10165,8 @@ Bijbelliederen`;
             }
 
             if (open) {
+                island.classList.remove('hidden');
+                island.classList.add('flex');
                 if (alertView) {
                     alertView.classList.add('hidden');
                     alertView.classList.remove('flex');
@@ -10212,7 +10219,7 @@ Bijbelliederen`;
             if (txt) txt.textContent = bericht;
 
             if (badge) {
-                if (type === "error") {
+                if (type === "error" || type === "fout" || type === "danger") {
                     badge.className = 'w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 text-white bg-[#FF3B30] shadow-xs';
                     if (checkIco) checkIco.classList.add('hidden');
                     if (errIco) errIco.classList.remove('hidden');
