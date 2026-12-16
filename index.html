@@ -917,12 +917,19 @@
 
     /* APPLE DYNAMIC ISLAND COMPONENT */
     .apple-dynamic-island {
+        left: 0;
+        right: 0;
+        margin-left: auto;
+        margin-right: auto;
+        width: fit-content;
+        max-width: calc(100vw - 1.5rem);
         background: #000000;
         border-radius: 9999px;
         box-shadow: 0 8px 24px -2px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.14);
         contain: layout paint;
         isolation: isolate;
         transform: translateZ(0);
+        transform-origin: top center;
         transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1),
                     height 0.35s cubic-bezier(0.16, 1, 0.3, 1),
                     border-radius 0.35s cubic-bezier(0.16, 1, 0.3, 1),
@@ -2990,7 +2997,7 @@
 <!-- APPLE VIRTUAL DYNAMIC ISLAND (Meelees Monitor, Preflight Checklist & Live Alerts) -->
 <div id="islandBackdrop" class="fixed inset-0 bg-black/45 backdrop-blur-xs z-[210] hidden opacity-0 transition-opacity duration-300" onclick="window.toggleDynamicIsland(false)"></div>
 
-<div id="appleDynamicIsland" class="apple-dynamic-island fixed left-1/2 -translate-x-1/2 z-[220] select-none text-white pointer-events-auto hidden items-center justify-center font-sans" style="top: max(0.45rem, calc(env(safe-area-inset-top, 0px) * 0.25 + 0.35rem));">
+<div id="appleDynamicIsland" class="apple-dynamic-island fixed z-[220] select-none text-white pointer-events-auto hidden items-center justify-center font-sans" style="top: calc(env(safe-area-inset-top, 0px) + 10px);">
 
     <!-- 1. NOTIFICATIE / ALERT WEERGAVE (Expandeert bij meldingen vanuit het Dynamic Island) -->
     <div id="islandAlertView" class="hidden items-center gap-2.5 px-4 py-2 w-full max-w-[calc(100vw-1.5rem)]">
