@@ -7288,6 +7288,22 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         const dockColor = isDonkerScherm ? '#f8fafc' : th.kaartTitel;
         const dockBorder = isDonkerScherm ? th.divider : th.divider;
 
+        // Optionele Live Vertaling knop (alleen voor Bethelkerk Maassluis of als data.vertalingUrl is meegegeven; opent in nieuw tabblad zonder meelezen te veranderen)
+        const BETHEL_VERTALING_URL = 'https://translate.donkeymobile.com/stations/02b12f38-3a98-49cb-b4c9-938ed477b0d5';
+        const gemLower = (data.gemeente || 'Bethelkerk Maassluis').toLowerCase();
+        const rawVertalingUrl = (data.vertalingUrl && window.isVeiligeHttpsUrl && window.isVeiligeHttpsUrl(data.vertalingUrl))
+            ? data.vertalingUrl.trim()
+            : ((gemLower.includes('bethel') || gemLower.includes('maassluis')) ? BETHEL_VERTALING_URL : '');
+        const vertalingKnopHtml = rawVertalingUrl
+            ? `<div style="margin-top:8px;">` +
+                `<a href="${escapeHtml(rawVertalingUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;background:${th.kaartBg};border:1px solid ${th.divider};color:${th.kaartTitel};font-size:12px;font-weight:700;padding:6px 14px;border-radius:9999px;text-decoration:none;box-shadow:0 2px 8px ${th.schaduw};-webkit-tap-highlight-color:transparent;">` +
+                    `<span>🌍</span>` +
+                    `<span>Live vertaling / Translation</span>` +
+                    `<span style="opacity:0.65;font-size:11px;">↗</span>` +
+                `</a>` +
+              `</div>`
+            : '';
+
         overlay.innerHTML =
             `<style>
                 #meeleesFloatingDock{transition:padding .36s cubic-bezier(.34,1.35,.64,1),box-shadow .3s ease,background-color .25s ease}
@@ -7307,6 +7323,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                             (themaId !== 'kerst' ? `<button type="button" onclick="window.toggleMeeleesDarkMode()" style="background:transparent;border:none;cursor:pointer;font-size:12px;font-weight:700;color:${isDarkLeesmodus ? '#fde68a' : th.kaartTitel};padding:3px 6px;border-radius:10px;-webkit-tap-highlight-color:transparent;">${isDarkLeesmodus ? '☀️ Licht' : '🌙 Donker'}</button><span style="opacity:0.25;color:${th.subKleur}">|</span>` : '') +
                             `<button type="button" id="meeleesWakeBtn" onclick="window.toggleMeeleesWakeLock()" style="background:transparent;border:none;cursor:pointer;font-size:12px;font-weight:700;color:${window._meeleesWakeActief ? (isDonkerScherm ? '#4ade80' : '#15803d') : th.subKleur};padding:3px 6px;border-radius:10px;-webkit-tap-highlight-color:transparent;">${window._meeleesWakeActief ? '☀️ Aan ✓' : '☀️ Scherm aan'}</button>` +
                         `</div>` +
+                        vertalingKnopHtml +
                     `</div>` +
                     jumpBarHtml +
                     `<div style="padding:8px 16px 24px">${kaarten}</div>` +
