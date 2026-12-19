@@ -19233,6 +19233,36 @@ window.syncWelkomMeeleesQrToggle = function(checked) {
     }
 };
 
+function vertalingDiaAan() {
+    try {
+        const opgeslagen = localStorage.getItem('vertalingDiaAan');
+        if (opgeslagen !== null) return opgeslagen === '1';
+    } catch (e) {}
+    const gem = (typeof window.getActieveGemeente === 'function' ? window.getActieveGemeente() : '').toLowerCase();
+    return gem.includes('bethel') || gem.includes('maassluis');
+}
+window.vertalingDiaAan = vertalingDiaAan;
+
+window.syncWelkomVertalingDiaToggle = function(aan) {
+    try { localStorage.setItem('vertalingDiaAan', aan ? '1' : '0'); } catch (e) {}
+};
+
+async function laadLokaleAfbeeldingAlsDataURL(relPad) {
+    try {
+        const res = await fetch(relPad);
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        return await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result || null);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
+        });
+    } catch (e) {
+        return null;
+    }
+}
+
 function exporteerMetStandaardWelkomstdia() {
     _welkomstdiaHandmatigAangepast = false;
     window._laatsteWelkomstdiaOpties = null;
@@ -19241,6 +19271,7 @@ function exporteerMetStandaardWelkomstdia() {
         gebruikStandaard: true,
         toonGemeente: true,
         toonMeeleesQr: meeleesAan(),
+        toonVertalingDia: vertalingDiaAan(),
         gemeente: window.getActieveGemeente ? window.getActieveGemeente() : "Bethelkerk Maassluis"
     });
 }
@@ -19255,6 +19286,8 @@ function exporteerMetAangepasteWelkomstdia() {
     const zangLijst = toonLiederen ? rawLiederen.split('\n').map(s => s.trim()).filter(Boolean) : [];
     const toonMeeleesQrEl = document.getElementById('welkomToonMeeleesQrToggle');
     const toonMeeleesQr = toonMeeleesQrEl ? toonMeeleesQrEl.checked : meeleesAan();
+    const toonVertalingEl = document.getElementById('welkomToonVertalingDiaToggle');
+    const toonVertalingDia = toonVertalingEl ? toonVertalingEl.checked : vertalingDiaAan();
 
     _welkomstdiaHandmatigAangepast = true;
     const opties = {
@@ -19263,7 +19296,8 @@ function exporteerMetAangepasteWelkomstdia() {
         gemeente: gemeente,
         toonLiederen: toonLiederen,
         zangLijst: zangLijst,
-        toonMeeleesQr: toonMeeleesQr
+        toonMeeleesQr: toonMeeleesQr,
+        toonVertalingDia: toonVertalingDia
     };
     window._laatsteWelkomstdiaOpties = opties;
 
@@ -19490,6 +19524,18 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
         const bijbelFontPpt = bijbelTekstPpt.length > 48 ? 16 : (bijbelTekstPpt.length > 36 ? 18 : 20);
         welcomeSlide.addImage({ data: "data:image/svg+xml;base64," + base64Boek, x: 0.5, y: 4.7, w: 0.4, h: 0.4 });
         welcomeSlide.addText(bijbelTekstPpt, { x: 1.1, y: 4.6, w: bijbelTextW, h: 0.6, color: "FFFFFF", fontSize: bijbelFontPpt, fontFace: pptFont, bold: true, align: "left", valign: "middle" });
+    }
+
+    // --- 3b. LIVE VERTALING DIA (100+ TALEN) DIRECT NA WELKOMSTDIA (BEAMER & ONLINE) ---
+    const wilVertalingDia = (customOpties && typeof customOpties.toonVertalingDia === 'boolean')
+        ? customOpties.toonVertalingDia
+        : (typeof vertalingDiaAan === 'function' ? vertalingDiaAan() : false);
+    if (wilVertalingDia) {
+        const vertalingData = await laadLokaleAfbeeldingAlsDataURL('vertaling-dia.jpg');
+        if (vertalingData) {
+            let vertalingSlide = pres.addSlide();
+            vertalingSlide.background = { data: vertalingData };
+        }
     }
 
     // --- 4. LITURGIE DIA'S LUS ---
@@ -20157,6 +20203,18 @@ window.verstuurExportFeedback = async function() {
                     </div>
                     <label class="inline-flex items-center gap-1.5 cursor-pointer flex-shrink-0">
                         <input type="checkbox" id="welkomToonMeeleesQrToggle" checked onchange="window.syncWelkomMeeleesQrToggle(this.checked)" class="rounded border-gray-300 dark:border-gray-600 text-[#007AFF] focus:ring-0">
+                        <span class="text-[11px] text-gray-500 dark:text-gray-300 font-medium">Tonen</span>
+                    </label>
+                </div>
+
+                <!-- Live Vertaling QR dia (100+ talen, Beamer & Online) -->
+                <div class="bg-[#F5F5F7] dark:bg-[#2C2C2E] rounded-2xl p-3.5 border border-black/[0.04] dark:border-white/5 flex items-center justify-between gap-3">
+                    <div>
+                        <span class="text-xs font-bold text-[#1D1D1F] dark:text-white block">🌍 Live Vertaling dia (100+ talen)</span>
+                        <span class="text-[11px] text-gray-500 dark:text-gray-400">Voegt direct na de welkomstdia de vertaal-QR dia toe (Beamer &amp; Online)</span>
+                    </div>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer flex-shrink-0">
+                        <input type="checkbox" id="welkomToonVertalingDiaToggle" checked onchange="window.syncWelkomVertalingDiaToggle(this.checked)" class="rounded border-gray-300 dark:border-gray-600 text-[#007AFF] focus:ring-0">
                         <span class="text-[11px] text-gray-500 dark:text-gray-300 font-medium">Tonen</span>
                     </label>
                 </div>
