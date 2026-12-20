@@ -551,5 +551,14 @@ test('Welkomstdia synchronisatie en versnummers op startdia blijven altijd klopp
     assert.ok(html.includes(".replace(/\\bWeerklank\\s+(?=\\d)/i, \"Lw \")"), 'Weerklank zonder woord Lied moet ook netjes afgekort worden tot Lw');
 });
 
+test('Audit-fixes: vertaal-dia toggle, archief-zanglijst, gemeente-wissel en Welkomstdia Studio sync', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes('if (vertalingToggle && typeof vertalingDiaAan === \'function\')'), 'openWelkomstdiaModal en updateGemeenteUI moeten welkomToonVertalingDiaToggle synchroniseren');
+    assert.ok(html.includes("const welkomLiedLijst = (typeof window.haalActueleWelkomZangLijst === 'function')"), 'Auto-archief moet actuele welkomstdia zanglijst gebruiken');
+    assert.ok(html.includes("if (welkomGemInput && (typeof _welkomstdiaHandmatigAangepast === 'undefined' || !_welkomstdiaHandmatigAangepast))"), 'Gemeente-wissel moet welkomGemeenteInput bijwerken');
+    assert.ok(html.includes("onclick=\"_welkomstdiaHandmatigAangepast = true; document.getElementById('welkomTitelInput').value='';"), 'Wissen-knop bij welkomsttitel moet handmatige aanpassing markeren');
+    assert.strictEqual(html.includes('document.getElementById(\'linesSelect\')?.value || "vers"'), false, 'Ongebruikte splitMethod fallback "vers" moet verwijderd zijn');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

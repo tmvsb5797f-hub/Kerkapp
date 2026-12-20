@@ -7874,11 +7874,22 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 emailLabel.textContent = `${slug}@liturgie.kerkapp.nl`;
             }
         }
+        const welkomGemInput = document.getElementById('welkomGemeenteInput');
+        if (welkomGemInput && (typeof _welkomstdiaHandmatigAangepast === 'undefined' || !_welkomstdiaHandmatigAangepast)) {
+            welkomGemInput.value = naam;
+        }
+        const vertalingToggle = document.getElementById('welkomToonVertalingDiaToggle');
+        if (vertalingToggle && typeof vertalingDiaAan === 'function') {
+            vertalingToggle.checked = vertalingDiaAan();
+        }
         if (typeof window.updateTikkieKnopUI === 'function') {
             window.updateTikkieKnopUI();
         }
         if (typeof window.startDomineeInboxListener === 'function') {
             window.startDomineeInboxListener(naam);
+        }
+        if (typeof previewItemIdx === 'number' && previewItemIdx < 0 && typeof window.tekenSlidePreview === 'function') {
+            window.tekenSlidePreview();
         }
     }
 
@@ -8513,9 +8524,8 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         const welkomGemVal = (document.getElementById('welkomGemeenteInput')?.value || huidigeGem).trim();
         const welkomToonGem = document.getElementById('welkomToonGemeenteToggle') ? document.getElementById('welkomToonGemeenteToggle').checked : true;
         const welkomToonLied = document.getElementById('welkomToonLiederenToggle') ? document.getElementById('welkomToonLiederenToggle').checked : true;
-        const welkomLiedRaw = (document.getElementById('welkomLiederenInput')?.value || '').trim();
-        const welkomLiedLijst = welkomLiedRaw
-            ? welkomLiedRaw.split('\n').map(s => s.trim()).filter(Boolean)
+        const welkomLiedLijst = (typeof window.haalActueleWelkomZangLijst === 'function')
+            ? window.haalActueleWelkomZangLijst()
             : ((typeof genereerStandaardZangLijst === 'function') ? genereerStandaardZangLijst('afkorting') : []);
         const welkomToonQr = (typeof meeleesAan === 'function') ? meeleesAan() : true;
         const actieveTikkie = (typeof window.getActieveWeekTikkie === 'function') ? window.getActieveWeekTikkie() : null;
@@ -19178,6 +19188,11 @@ function openWelkomstdiaModal() {
     const qrToggle = document.getElementById('welkomToonMeeleesQrToggle');
     if (qrToggle) qrToggle.checked = (typeof meeleesAan === 'function') ? meeleesAan() : true;
 
+    const vertalingToggle = document.getElementById('welkomToonVertalingDiaToggle');
+    if (vertalingToggle && typeof vertalingDiaAan === 'function') {
+        vertalingToggle.checked = vertalingDiaAan();
+    }
+
     const liedTa = document.getElementById('welkomLiederenInput');
     const huidigeZangSig = berekenWelkomZangSignatuur();
     const liturgieIsGewijzigd = (huidigeZangSig !== _laatsteWelkomZangSignatuur);
@@ -19201,6 +19216,9 @@ function openWelkomstdiaModal() {
 function sluitWelkomstdiaModal() {
     const modal = document.getElementById('welkomstdiaModal');
     if (modal) modal.classList.add('hidden');
+    if (typeof previewItemIdx === 'number' && previewItemIdx < 0 && typeof window.tekenSlidePreview === 'function') {
+        window.tekenSlidePreview();
+    }
 }
 
 function updateWelkomstdiaPreview() {
@@ -19535,7 +19553,6 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
     pres.layout = 'LAYOUT_16x9';
 
     const fSize = Math.min(42, Math.max(30, parseInt(document.getElementById('fontSizeSelect')?.value) || 36));
-    const splitMethod = document.getElementById('linesSelect')?.value || "vers";
     const pptFont = getFont();
     const pptBg = isLivestream() ? { data: LIVESTREAM_BG } : { color: "000000" };
 
@@ -20268,7 +20285,7 @@ window.verstuurExportFeedback = async function() {
                 <div class="bg-[#F5F5F7]/80 dark:bg-white/5 rounded-2xl p-4 flex flex-col gap-2 border border-black/[0.03] dark:border-white/10">
                     <div class="flex items-center justify-between">
                         <label for="welkomTitelInput" class="text-xs font-bold text-[#1D1D1F] dark:text-white">Titel van Welkomstdia</label>
-                        <button type="button" onclick="document.getElementById('welkomTitelInput').value=''; updateWelkomstdiaPreview();" class="text-[11px] font-medium text-gray-400 hover:text-red-500 transition-colors cursor-pointer">Wissen</button>
+                        <button type="button" onclick="_welkomstdiaHandmatigAangepast = true; document.getElementById('welkomTitelInput').value=''; updateWelkomstdiaPreview();" class="text-[11px] font-medium text-gray-400 hover:text-red-500 transition-colors cursor-pointer">Wissen</button>
                     </div>
                     <input id="welkomTitelInput" type="text" value="Welkom" placeholder="Laat leeg voor geen titel..." oninput="_welkomstdiaHandmatigAangepast = true; updateWelkomstdiaPreview()" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3.5 py-2 text-sm focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all">
                 </div>
