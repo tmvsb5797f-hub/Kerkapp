@@ -8794,7 +8794,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             const gefilterd = [];
             snap.forEach(doc => {
                 const d = doc.data();
-                if (d.bron === 'dominee' || d.bron === 'systeem_log' || doc.id === '__bibliotheek_log__') return; // Dominee-inzendingen & logboek horen niet in het gewone archief
+                if (d.bron === 'dominee' || d.bron === 'systeem_log' || d.bron === 'systeem_users' || doc.id.startsWith('sys_') || doc.id === '__bibliotheek_log__') return; // Dominee-inzendingen, accounts & logboek horen niet in het gewone archief
                 // Backwards compatibility: documenten zonder 'gemeente' horen bij Bethelkerk Maassluis
                 const docGem = d.gemeente || STANDAARD_GEMEENTE;
                 const isWaste = (!d.datum || d.datum === 'Zonder datum') && !d.voorganger && (!d.items || d.items.length === 0);
@@ -10128,7 +10128,7 @@ Bijbelliederen`;
                 afzender: window.getBeamerAfzenderLabel(),
                 tijdstip: Date.now()
             };
-            const ref = db.collection('liturgieen').doc('__bibliotheek_log__');
+            const ref = db.collection('liturgieen').doc('sys_bibliotheek_log');
             const snap = await ref.get();
             const bestaand = (snap.exists && Array.isArray(snap.data()?.entries)) ? snap.data().entries : [];
             const bijgewerkt = [entry, ...bestaand].slice(0, 100);
@@ -10172,7 +10172,7 @@ Bijbelliederen`;
         const lijstEl = document.getElementById('bibliotheekLogLijst');
         try {
             if (typeof authKlaar !== 'undefined') await authKlaar;
-            const snap = await db.collection('liturgieen').doc('__bibliotheek_log__').get();
+            const snap = await db.collection('liturgieen').doc('sys_bibliotheek_log').get();
             const entries = (snap.exists && Array.isArray(snap.data()?.entries)) ? snap.data().entries : [];
             if (entries.length === 0) {
                 lijstEl.innerHTML = '<p class="text-[11px] text-gray-400 py-2">Nog geen toevoegingen gelogd. Zodra iemand een lied toevoegt of aanpast, verschijnt dat hier automatisch.</p>';

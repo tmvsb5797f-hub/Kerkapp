@@ -4,7 +4,8 @@
 (function (global) {
     'use strict';
 
-    const USERS_DOC_PATH = 'liturgieen/__app_users__';
+    const USERS_DOC_ID = 'sys_app_users';
+    const BIBLIOTHEEK_LOG_DOC_ID = 'sys_bibliotheek_log';
     const DEVICE_ID_STORAGE_KEY = 'kerkapp_device_uid';
     const AUTH_CACHE_KEY = 'kerkapp_auth_cache';
     let _auth = null;
@@ -109,7 +110,7 @@
     }
 
     function getUsersDocRef() {
-        return _db.collection('liturgieen').doc('__app_users__');
+        return _db.collection('liturgieen').doc(USERS_DOC_ID);
     }
 
     function telActieveAdmins(users) {
@@ -838,7 +839,7 @@
         if (!container || !_db) return;
         container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Logboek ophalen...</p>';
         try {
-            const snap = await _db.collection('liturgieen').doc('__bibliotheek_log__').get();
+            const snap = await _db.collection('liturgieen').doc(BIBLIOTHEEK_LOG_DOC_ID).get();
             const entries = (snap.exists && Array.isArray(snap.data()?.entries)) ? snap.data().entries : [];
             const zoek = (document.getElementById('adminLogboekZoek')?.value || '').trim().toLowerCase();
             const gefilterd = zoek
@@ -899,7 +900,7 @@
             const perGemeente = {};
 
             snap.forEach(doc => {
-                if (doc.id.startsWith('__')) return;
+                if (doc.id.startsWith('__') || doc.id.startsWith('sys_')) return;
                 const d = doc.data() || {};
                 if (d.bron === 'systeem_log' || d.bron === 'systeem_users') return;
                 if (d.bron === 'dominee') {

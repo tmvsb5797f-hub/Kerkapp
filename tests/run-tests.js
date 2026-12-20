@@ -593,6 +593,10 @@ test('Audit-fixes: offline auth-cache, lied-match met ondertitel " - ..." en pop
     assert.ok(authJs.includes('const wasAlInApp = Boolean(_actiefProfiel && _actiefProfiel.status === \'approved\');'), 'Popup-herstel voor vertrouwde kerk-pc ontbreekt');
     const res = liederenEngine.zoekLiedInDatabase('Psalm 130', { 'Psalm 130 - Uit diepten van ellenden': '1.\nUit diepten\n\n2.\nZo Gij' });
     assert.strictEqual(res.inCloud, true, 'zoekLiedInDatabase moet ook matchen op liederen met ondertitel " - ..."');
+    // Garantie: geen door Firestore gereserveerde __...__ document-IDs in .doc(...)
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.strictEqual(/\.doc\(\s*['"]__[^'"]+__['"]\s*\)/.test(authJs), false, 'auth-admin.js mag geen gereserveerde Firestore __...__ doc-IDs gebruiken');
+    assert.strictEqual(/\.doc\(\s*['"]__[^'"]+__['"]\s*\)/.test(html), false, 'index.html mag geen gereserveerde Firestore __...__ doc-IDs gebruiken');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
