@@ -533,5 +533,23 @@ test('Mobiele meelees-weergave bevat druppel-pil (A-/A+ tot 200%), donkere modus
     assert.ok(html.includes('https://translate.donkeymobile.com/stations/02b12f38-3a98-49cb-b4c9-938ed477b0d5'), 'Live vertaling koppeling op meelees-pagina ontbreekt');
 });
 
+test('Dia-splitsing, tekstvak-grenzen en fit-indicator voorkomen overvolle dia\'s en titel-overlap', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes('item.type === "Zang" && coupletRegels.length > 6'), 'Lange zang-coupletten (>6 regels) moeten in auto-modus altijd evenwichtig gesplitst worden');
+    assert.ok(html.includes('const MIN_TY = 0.78;'), 'getVeiligTekstVak moet tekstvak altijd onder de dia-titel houden');
+    assert.ok(html.includes('const MIN_TOP_PCT = (0.78 / SLIDE_H) * 100;'), 'Slepen/vergroten moet bovenkant onder de dia-titel begrenzen');
+    assert.ok(html.includes('box.scrollHeight > box.clientHeight + 3'), 'Fit-indicator moet echte DOM-overflow detecteren');
+    assert.ok(html.includes('const effectieveW = Math.max(2.0, w - 0.22);'), 'pptMeetHoogte moet rekening houden met interne tekstvak-marges');
+});
+
+test('Welkomstdia synchronisatie en versnummers op startdia blijven altijd kloppend', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes('function vindVolledigeLiedTekstInDatabase(basisNaam)'), 'vindVolledigeLiedTekstInDatabase ontbreekt');
+    assert.ok(html.includes('alleVerzen.every(v => geselecteerdSet.has(parseInt(v.nr, 10)))'), 'isHeleLiedOpWelkomstdia moet alleen verzen weglaten als ALLE verzen uit de volledige DB gezongen worden');
+    assert.ok(html.includes('function berekenWelkomZangSignatuur()'), 'berekenWelkomZangSignatuur ontbreekt voor automatische sync bij liturgie-wijzigingen');
+    assert.ok(html.includes('window.haalActueleWelkomZangLijst = haalActueleWelkomZangLijst;'), 'Dia 0 moet actuele welkomstdia zanglijst delen met Studio en export');
+    assert.ok(html.includes(".replace(/\\bWeerklank\\s+(?=\\d)/i, \"Lw \")"), 'Weerklank zonder woord Lied moet ook netjes afgekort worden tot Lw');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

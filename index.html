@@ -8101,6 +8101,9 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         const voorgangerInp = document.getElementById('voorgangerInput');
         if (voorgangerInp && d.voorganger) voorgangerInp.value = d.voorganger;
         if (typeof _welkomstdiaHandmatigAangepast !== 'undefined') _welkomstdiaHandmatigAangepast = false;
+        if (typeof _welkomstdiaLiederenHandmatig !== 'undefined') _welkomstdiaLiederenHandmatig = false;
+        if (typeof _laatsteWelkomZangSignatuur !== 'undefined') _laatsteWelkomZangSignatuur = '';
+        window._laatsteWelkomstdiaOpties = null;
 
         let bronItems = Array.isArray(d.items) && d.items.length > 0 ? d.items : [];
         if (bronItems.length === 0 && d.ruweTekst && typeof window.parseLiturgieLokaal === 'function') {
@@ -8740,16 +8743,21 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 try { localStorage.setItem('meeleesAan', welkomData.toonMeeleesQr ? '1' : '0'); } catch (e) {}
             }
             _welkomstdiaHandmatigAangepast = true;
+            _welkomstdiaLiederenHandmatig = Array.isArray(welkomData.zangLijst) && welkomData.zangLijst.length > 0;
+            _laatsteWelkomZangSignatuur = (typeof berekenWelkomZangSignatuur === 'function') ? berekenWelkomZangSignatuur() : '';
             window._laatsteWelkomstdiaOpties = {
                 titel: typeof welkomData.titel === 'string' ? welkomData.titel : 'Welkom',
                 toonGemeente: welkomData.toonGemeente !== false,
                 gemeente: typeof welkomData.gemeente === 'string' ? welkomData.gemeente : '',
                 toonLiederen: welkomData.toonLiederen !== false,
                 zangLijst: Array.isArray(welkomData.zangLijst) ? welkomData.zangLijst : [],
+                zangSignatuur: _laatsteWelkomZangSignatuur,
                 toonMeeleesQr: typeof welkomData.toonMeeleesQr === 'boolean' ? welkomData.toonMeeleesQr : meeleesAan()
             };
         } else {
             _welkomstdiaHandmatigAangepast = false;
+            _welkomstdiaLiederenHandmatig = false;
+            _laatsteWelkomZangSignatuur = '';
             window._laatsteWelkomstdiaOpties = null;
         }
 
@@ -16424,8 +16432,11 @@ Antwoord UITSLUITEND in valide JSON:
         const effMaxRechts = magOverKruis ? SLIDE_W : maxRechts;
         const tx = Math.max(0.2, Math.min(rawX, effMaxRechts - TEKST_MIN_W));
         const tw = Math.max(TEKST_MIN_W, Math.min(rawW, effMaxRechts - tx));
-        const ty = (item && typeof item.tekstY === 'number') ? item.tekstY : TEKST_DEF_Y;
-        const th = (item && typeof item.tekstH === 'number') ? item.tekstH : TEKST_DEF_H;
+        const MIN_TY = 0.78; // Houd altijd ruimte vrij voor de dia-titel (TITEL_Y = 0.3")
+        const rawY = (item && typeof item.tekstY === 'number') ? item.tekstY : TEKST_DEF_Y;
+        const ty = Math.max(MIN_TY, Math.min(rawY, SLIDE_H - TEKST_MIN_H));
+        const rawH = (item && typeof item.tekstH === 'number') ? item.tekstH : TEKST_DEF_H;
+        const th = Math.max(TEKST_MIN_H, Math.min(rawH, SLIDE_H - ty));
         const valtOverKruis = !isRechtsVrijFoto && (tx + tw > TEKST_KRUIS_MAX_RECHTS + 0.05);
         return { tx, ty, tw, th, valtOverKruis };
     };
@@ -16695,8 +16706,11 @@ Antwoord UITSLUITEND in valide JSON:
         const PPI = 96; // pixels per inch
         const defW = (typeof window.getDefTekstW === 'function') ? window.getDefTekstW() : TEKST_DEF_W;
         const w = boxW || defW;
+        // Houd rekening met PowerPoint cel-marges (~0.2") én preview px-1 padding,
+        // zodat omgebroken regels nooit onderschat worden.
+        const effectieveW = Math.max(2.0, w - 0.22);
         const boldActief = (isBoldItem !== undefined) ? Boolean(isBoldItem) : Boolean(window.isBold && window.isBold());
-        _pptMeetVak.style.width = (w * PPI) + 'px';
+        _pptMeetVak.style.width = (effectieveW * PPI) + 'px';
         _pptMeetVak.style.fontFamily = font || 'Arial';
         _pptMeetVak.style.fontSize = (fontSizePt * 4 / 3) + 'px'; // pt → px
         _pptMeetVak.style.fontWeight = boldActief ? 'bold' : 'normal';
@@ -17014,10 +17028,15 @@ Antwoord UITSLUITEND in valide JSON:
 
             if (!coupletRegels.length) return;
 
-            // Punt 2: Splits binnen het couplet evenwichtig (bijv. 6 regels met limiet 4 → 3 + 3 i.p.v. 4 + 2)
+            // Punt 2: Splits binnen het couplet evenwichtig (bijv. 6 regels met limiet 4 → 3 + 3 i.p.v. 4 + 2).
+            // Ook in 'auto'-modus splitsen we lange zang-coupletten (> 6 regels, zoals 8-regelige psalmen)
+            // altijd evenwichtig (bijv. 4 + 4), zodat elk vers rustig en consistent oogt en nooit één vers
+            // onverwacht volgepropt raakt terwijl het vorige vers wel gesplitst was.
             let coupletDeelBlokken = [];
             if (maxRegelsPerDia != null) {
                 coupletDeelBlokken = verdeelCoupletEvenwichtig(coupletRegels, maxRegelsPerDia);
+            } else if (item.type === "Zang" && coupletRegels.length > 6) {
+                coupletDeelBlokken = verdeelCoupletEvenwichtig(coupletRegels, 4);
             } else if (!schoneItemTekst.includes("\n\n") && ruweCoupletten.length === 1 && coupletRegels.length > 6) {
                 coupletDeelBlokken = verdeelCoupletEvenwichtig(coupletRegels, 4);
             } else {
@@ -17208,11 +17227,24 @@ Antwoord UITSLUITEND in valide JSON:
         }
 
         const font = typeof getFont === 'function' ? getFont() : 'Arial, sans-serif';
-        const titelTekst = (document.getElementById('welkomTitelInput')?.value || 'Welkom').trim();
-        const gemeenteTekst = window.getActieveGemeente ? window.getActieveGemeente() : 'Bethelkerk Maassluis';
+        const titelElVal = document.getElementById('welkomTitelInput');
+        const titelTekst = titelElVal ? titelElVal.value.trim() : 'Welkom';
+        const toonGemeenteEl = document.getElementById('welkomToonGemeenteToggle');
+        const toonGemeente = toonGemeenteEl ? toonGemeenteEl.checked : true;
+        const rawGem = document.getElementById('welkomGemeenteInput')?.value?.trim() || '';
+        const gemeenteTekst = toonGemeente ? (rawGem || (window.getActieveGemeente ? window.getActieveGemeente() : 'Bethelkerk Maassluis')) : '';
         const datum = (document.getElementById('datumInput')?.value || '').trim();
         const voorganger = (document.getElementById('voorgangerInput')?.value || '').trim();
-        const liederenRegels = (typeof genereerStandaardZangLijst === 'function') ? genereerStandaardZangLijst('afkorting') : [];
+        const toonLiederenEl = document.getElementById('welkomToonLiederenToggle');
+        const toonLiederen = toonLiederenEl ? toonLiederenEl.checked : true;
+        let liederenRegels = [];
+        if (toonLiederen) {
+            if (typeof window.haalActueleWelkomZangLijst === 'function') {
+                liederenRegels = window.haalActueleWelkomZangLijst();
+            } else {
+                liederenRegels = (typeof genereerStandaardZangLijst === 'function') ? genereerStandaardZangLijst('afkorting') : [];
+            }
+        }
         const bijbelLijst = (typeof window.getWelkomstdiaBijbelLijst === 'function')
             ? window.getWelkomstdiaBijbelLijst()
             : (liturgieVolgorde || []).filter(it => it.type === 'Schriftlezing').map(it => (it.titel || '').replace(' (HSV)', ''));
@@ -17825,26 +17857,35 @@ Antwoord UITSLUITEND in valide JSON:
                 <div class="resize-handle" data-handle="br" style="position:absolute;bottom:-5px;right:-5px;width:10px;height:10px;background:#ffffff;border:2px solid #007AFF;border-radius:2px;cursor:nwse-resize;display:none;z-index:20;box-shadow:0 1px 3px rgba(0,0,0,0.3);box-sizing:border-box;"></div>
             </div>`;
 
-        // Text-fit indicator (met directe waarschuwing als tekstvak over het kruis valt)
-        if (valtOverKruis) {
-            fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-amber-500 text-white shadow-sm';
-            fitInd.textContent = '⚠️ Valt over het kruis!';
-        } else if (slide.fontSize >= gewenstFS) {
-            fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-green-500/80 text-white';
-            fitInd.textContent = 'Past';
-        } else if (slide.fontSize >= PREVIEW_MIN_FONT) {
-            fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-yellow-500/80 text-white';
-            fitInd.textContent = 'Verkleind → ' + slide.fontSize + 'pt';
-        } else {
-            fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-red-500/80 text-white';
-            fitInd.textContent = 'Te groot';
-        }
-        fitInd.classList.remove('hidden');
-
         // Drag & Resize setup
         const box = document.getElementById('slideTextBox');
         const titleEl = document.getElementById('slideTitleText');
         const editBoxBtn = document.getElementById('slideEditBoxBtn');
+
+        // Text-fit indicator (controleert zowel kruis-overlap als echte verticale overflow in de DOM)
+        function werkFitIndicatorBij(overKruisNu) {
+            if (!fitInd) return;
+            const heeftOverflow = Boolean(box && box.clientHeight > 0 && (box.scrollHeight > box.clientHeight + 3));
+            if (overKruisNu) {
+                fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-amber-500 text-white shadow-sm';
+                fitInd.textContent = '⚠️ Valt over het kruis!';
+            } else if (heeftOverflow) {
+                fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-red-500 text-white shadow-sm';
+                fitInd.textContent = '⚠️ Tekst valt buiten vak';
+            } else if (slide.fontSize >= gewenstFS) {
+                fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-green-500/80 text-white';
+                fitInd.textContent = 'Past';
+            } else if (slide.fontSize >= PREVIEW_MIN_FONT) {
+                fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-yellow-500/80 text-white';
+                fitInd.textContent = 'Verkleind → ' + slide.fontSize + 'pt';
+            } else {
+                fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-red-500/80 text-white';
+                fitInd.textContent = 'Te groot';
+            }
+            fitInd.classList.remove('hidden');
+            return heeftOverflow;
+        }
+        werkFitIndicatorBij(valtOverKruis);
         const setEditBtnState = (actief) => {
             if (!editBoxBtn) return;
             editBoxBtn.classList.toggle('bg-[#007AFF]/15', actief);
@@ -17856,6 +17897,7 @@ Antwoord UITSLUITEND in valide JSON:
             let resizeActief = false;
             const MIN_W_PCT = (TEKST_MIN_W / SLIDE_W) * 100;
             const MIN_H_PCT = (TEKST_MIN_H / SLIDE_H) * 100;
+            const MIN_TOP_PCT = (0.78 / SLIDE_H) * 100; // Altijd onder de dia-titel blijven
 
             function activeerBox() {
                 boxActief = true;
@@ -17976,7 +18018,7 @@ Antwoord UITSLUITEND in valide JSON:
                     const curW = parseFloat(box.style.width);
                     const curH = parseFloat(box.style.height);
                     nx = Math.max(0, Math.min(nx, 100 - curW));
-                    ny = Math.max(0, Math.min(ny, 100 - curH));
+                    ny = Math.max(MIN_TOP_PCT, Math.min(ny, 100 - curH));
 
                     // Snap naar horizontaal midden (50%) of standaard marge (6.25%)
                     const centerTargetX = (100 - curW) / 2;
@@ -18001,17 +18043,8 @@ Antwoord UITSLUITEND in valide JSON:
                     if (titleEl) titleEl.style.left = nx.toFixed(2) + '%';
                     const boxWNow = parseFloat(box.style.width) || 65;
                     const overKruisNu = !isRechtsVrijFoto && (nx + boxWNow > TEKST_KRUIS_MAX_RECHTS * 10 + 0.5);
-                    box.style.borderColor = overKruisNu ? '#F59E0B' : '#007AFF';
-                    if (fitInd) {
-                        fitInd.classList.remove('hidden');
-                        if (overKruisNu) {
-                            fitInd.textContent = '⚠️ Valt over het kruis!';
-                            fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-amber-500 text-white shadow-sm';
-                        } else {
-                            fitInd.textContent = 'Past';
-                            fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-[#34C759]/90 text-white shadow-sm';
-                        }
-                    }
+                    const overflowNu = werkFitIndicatorBij(overKruisNu);
+                    box.style.borderColor = overKruisNu ? '#F59E0B' : (overflowNu ? '#EF4444' : '#007AFF');
                 }
 
                 function stop(se) {
@@ -18085,14 +18118,14 @@ Antwoord UITSLUITEND in valide JSON:
                         newHeight = Math.min(100 - initTop, Math.max(MIN_H_PCT, initHeight + deltaY));
                     } else if (handleType === 'tr') {
                         newWidth = Math.min(100 - initLeft, Math.max(MIN_W_PCT, initWidth + deltaX));
-                        const clampedDeltaY = Math.max(-initTop, Math.min(initHeight - MIN_H_PCT, deltaY));
+                        const clampedDeltaY = Math.max(MIN_TOP_PCT - initTop, Math.min(initHeight - MIN_H_PCT, deltaY));
                         newTop = initTop + clampedDeltaY;
                         newHeight = initHeight - clampedDeltaY;
                     } else if (handleType === 'tl') {
                         const clampedDeltaX = Math.max(-initLeft, Math.min(initWidth - MIN_W_PCT, deltaX));
                         newLeft = initLeft + clampedDeltaX;
                         newWidth = initWidth - clampedDeltaX;
-                        const clampedDeltaY = Math.max(-initTop, Math.min(initHeight - MIN_H_PCT, deltaY));
+                        const clampedDeltaY = Math.max(MIN_TOP_PCT - initTop, Math.min(initHeight - MIN_H_PCT, deltaY));
                         newTop = initTop + clampedDeltaY;
                         newHeight = initHeight - clampedDeltaY;
                     }
@@ -18107,17 +18140,8 @@ Antwoord UITSLUITEND in valide JSON:
                         titleEl.style.width = newWidth.toFixed(2) + '%';
                     }
                     const overKruisResize = !isRechtsVrijFoto && (newLeft + newWidth > TEKST_KRUIS_MAX_RECHTS * 10 + 0.5);
-                    box.style.borderColor = overKruisResize ? '#F59E0B' : '#007AFF';
-                    if (fitInd) {
-                        fitInd.classList.remove('hidden');
-                        if (overKruisResize) {
-                            fitInd.textContent = '⚠️ Valt over het kruis!';
-                            fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-amber-500 text-white shadow-sm';
-                        } else {
-                            fitInd.textContent = 'Past';
-                            fitInd.className = 'absolute top-2 right-3 z-20 text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none bg-[#34C759]/90 text-white shadow-sm';
-                        }
-                    }
+                    const overflowResize = werkFitIndicatorBij(overKruisResize);
+                    box.style.borderColor = overKruisResize ? '#F59E0B' : (overflowResize ? '#EF4444' : '#007AFF');
                 }
 
                 function resizeStop() {
@@ -18952,14 +18976,43 @@ const PPT_BASE64_MUZIEK = "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KP
 const PPT_BASE64_BOEK = "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB3aWR0aD0iOTYiIGhlaWdodD0iOTciIHhtbDpzcGFjZT0icHJlc2VydmUiIG92ZXJmbG93PSJoaWRkZW4iPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC03MiAtMzU2KSI+CiAgICA8Zz4KICAgICAgPGc+CiAgICAgICAgPGc+CiAgICAgICAgICA8Zz4KICAgICAgICAgICAgPHBhdGggZD0iTTEyOCAzODkgMTQzIDM4OSAxNDMgMzkxIDEyOCAzOTFaIiBmaWxsPSIjRkZGRkZGIiBmaWxsLXJ1bGU9Im5vbnplcm8iIGZpbGwtb3BhY2l0eT0iMSI+PC9wYXRoPgogICAgICAgICAgICA8cGF0aCBkPSJNMTI4IDM5NSAxNDMgMzk1IDE0MyAzOTcgMTI4IDM5N1oiIGZpbGw9IiNGRkZGRkYiIGZpbGwtcnVsZT0ibm9uemVybyIgZmlsbC1vcGFjaXR5PSIxIj48L3BhdGg+CiAgICAgICAgICAgIDxwYXRoIGQ9Ik0xMjggNDAxIDEzOCA0MDEgMTM4IDQwMyAxMjggNDAzWiIgZmlsbD0iI0ZGRkZGRiIgZmlsbC1ydWxlPSJub256ZXJvIiBmaWxsLW9wYWNpdHk9IjEiPjwvcGF0aD4KICAgICAgICAgICAgPHBhdGggZD0iTTE1OSAzODEgMTUzIDM4MSAxNTMgMzc2LjZDMTUzIDM3Ni4xNzMgMTUyLjcyOSAzNzUuNzkzIDE1Mi4zMjUgMzc1LjY1NCAxNDEuODQgMzcyLjE1NCAxMzAuNTA4IDM3Mi4xMTUgMTIwIDM3NS41NDQgMTA5LjQ5MiAzNzIuMTE1IDk4LjE1OTkgMzcyLjE1MyA4Ny42NzUgMzc1LjY1MyA4Ny4yNzA3IDM3NS43OTIgODYuOTk5NCAzNzYuMTcyIDg3IDM3Ni42TDg3IDM4MSA4MSAzODFDODAuNDQ3NyAzODEgODAgMzgxLjQ0OCA4MCAzODJMODAgNDMwQzgwIDQzMC41NTIgODAuNDQ3NyA0MzEgODEgNDMxTDExMy4xIDQzMUMxMTMuNTIgNDMyLjc1OSAxMTUuMDkyIDQzNCAxMTYuOSA0MzRMMTIzLjEgNDM0QzEyNC45MDggNDM0IDEyNi40IDQzMi43NTkgMTI2LjkgNDMxTDE1OSA0MzFDMTU5LjU1MiA0MzEgMTYwIDQzMC41NTIgMTYwIDQzMEwxNjAgMzgyQzE2MCAzODEuNDQ4IDE1OS41NTIgMzgxIDE1OSAzODFaTTE1MSAzNzcuMzIgMTUxIDQyMy4yMkMxNDEuMjIgNDIwLjI1NiAxMzAuNzggNDIwLjI1NiAxMjEgNDIzLjIyTDEyMSAzNzcuMzJDMTMwLjc2MSAzNzQuMjI3IDE0MS4yMzkgMzc0LjIyNyAxNTEgMzc3LjMyWk04OSAzNzcuMzJDOTguNzYwOCAzNzQuMjI3IDEwOS4yMzkgMzc0LjIyNyAxMTkgMzc3LjMyTDExOSA0MjMuMjJDMTA5LjIyIDQyMC4yNTYgOTguNzgwNCA0MjAuMjU2IDg5IDQyMy4yMlpNMTU4IDQyOSAxMjYgNDI5QzEyNS40NDggNDI5IDEyNSA0MjkuNDQ4IDEyNSA0MzBMMTI1IDQzMC4xQzEyNSA0MzEuMTQ5IDEyNC4xNDkgNDMyIDEyMy4xIDQzMkwxMTYuOSA0MzJDMTE1Ljg1MSA0MzIgMTE1IDQzMS4xNDkgMTE1IDQzMC4xTDExNSA0MzBDMTE1IDQyOS40NDggMTE0LjU1MiA0MjkgMTE0IDQyOUw4MiA0MjkgODIgMzgzIDg3IDM4MyA4NyA0MjQuNls4Ni45OTk4IDQyNS4xNTIgODcuNDQ3NCA0MjUuNiA4Ny45OTk3IDQyNS42IDg4LjExMDQgNDI1LjYgODguMjIwMyA0MjUuNTgyIDg4LjMyNSA0MjUuNTQ2IDk4LjQ5OTUgNDIyLjE1MyAxMDkuNTAxIDQyMi4xNTMgMTE5LjY3NSA0MjUuNTQ2IDExOS42OTEgNDI1LjU1IDExOS43MDggNDI1LjU1MiAxMTkuNzI1IDQyNS41NTQgMTE5LjY3OSA0MjUuNTc2IDExOS44NzUgNDI1LjU4OSAxMTkuOTUyIDQyNS41OTIgMTE5Ljk2OCA0MjUuNTkyIDExOS45ODQgNDI1LjYgMTIwIDQyNS42IDEyMC4wMTYgNDI1LjYgMTIwLjAyNSA0MjUuNTk1IDEyMC4wMzcgNDI1LjU5NCAxMjAuMTEzIDQyNS41OTIgMTIwLjE4OSA0MjUuNTggMTIwLjI2MiA0MjUuNTYgMTIwLjI3OCA0MjUuNTYgMTIwLjI5NSA0MjUuNTU0IDEyMC4zMTIgNDI1LjU0OUwxMjAuMzI1IDQyNS41NDlDMTMwLjQ5OSA0MjIuMTU2IDE0MS41MDEgNDIyLjE1NiAxNTEuNjc1IDQyNS41NDkgMTUxLjc4IDQyNS41ODQgMTUxLjg5IDQyNS42MDEgMTUyIDQyNS42IDE1Mi41NTIgNDI1LjYgMTUzIDQyNS4xNTIgMTUzIDQyNC42TDE1MyAzODMgMTU4IDM4M1oiIGZpbGw9IiNGRkZGRkYiIGZpbGwtcnVsZT0ibm9uemVybyIgZmlsbC1vcGFjaXR5PSIxIj48L3BhdGg+CiAgICAgICAgICA8L2c+CiAgICAgICAgPC9nPgogICAgICA8L2c+CiAgICA8L2c+CiAgPC9nPgo8L3N2Zz4K";
 
 // --- WELKOMSTDIA CUSTOMIZER LOGICA ---
-window.isHeleLiedOpWelkomstdia = function(basisNaam, uniekeVerzen, fallbackTekst = '') {
+function vindVolledigeLiedTekstInDatabase(basisNaam) {
+    if (!basisNaam || !window.liederenDatabase) return null;
+    if (window.liederenDatabase[basisNaam]) {
+        return { sleutel: basisNaam, tekst: window.liederenDatabase[basisNaam] };
+    }
+    const schoon = (s) => {
+        let v = String(s || '').split(/\s+[-–—]\s+/)[0].trim();
+        if (typeof window.expandeerLiedAfkorting === 'function') {
+            v = window.expandeerLiedAfkorting(v);
+        }
+        return v.toLowerCase().replace(/\s+/g, ' ');
+    };
+    const doel = schoon(basisNaam);
+    if (!doel) return null;
+    const keys = Object.keys(window.liederenDatabase);
+    for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (k.startsWith('__')) continue;
+        if (schoon(k) === doel) {
+            return { sleutel: k, tekst: window.liederenDatabase[k] };
+        }
+    }
+    return null;
+}
+
+window.isHeleLiedOpWelkomstdia = function(basisNaam, uniekeVerzen) {
     if (!Array.isArray(uniekeVerzen) || uniekeVerzen.length === 0) return true;
-    const dbTekst = (window.liederenDatabase && window.liederenDatabase[basisNaam]) || fallbackTekst || '';
-    if (!dbTekst || typeof window.haalLiedVerzenOp !== 'function') {
+    // Zoek ALTIJD de volledige liedtekst in de bibliotheek (nooit terugvallen op item.tekst,
+    // want daarin staan alleen de geselecteerde verzen — anders zouden versnummers onterecht verdwijnen!).
+    const dbMatch = vindVolledigeLiedTekstInDatabase(basisNaam);
+    if (!dbMatch || !dbMatch.tekst || typeof window.haalLiedVerzenOp !== 'function') {
         return false;
     }
-    const alleVerzen = window.haalLiedVerzenOp(basisNaam, dbTekst);
-    return alleVerzen.length > 0 && uniekeVerzen.length >= alleVerzen.length;
+    const alleVerzen = window.haalLiedVerzenOp(dbMatch.sleutel, dbMatch.tekst);
+    if (!alleVerzen || alleVerzen.length === 0) return false;
+    const geselecteerdSet = new Set(uniekeVerzen.map(n => parseInt(n, 10)).filter(n => !isNaN(n)));
+    return alleVerzen.every(v => geselecteerdSet.has(parseInt(v.nr, 10)));
 };
 
 window.getWelkomstdiaBijbelLijst = function() {
@@ -18997,24 +19050,25 @@ function genereerStandaardZangLijst(formaat = 'afkorting') {
                     ? item.geselecteerdeVerzen
                     : (typeof window.extractVersNummers === 'function' ? window.extractVersNummers(item.titel) : [])
             };
-        const basisNaam = info.basisTitel;
+        const basisNaam = (info.basisTitel || '').trim();
+        const groepSleutel = basisNaam.split(/\s+[-–—]\s+/)[0].trim().toLowerCase().replace(/\s+/g, ' ');
         const versNummers = info.versNummers && info.versNummers.length > 0 ? info.versNummers.map(String) : null;
 
-        if (gezieneBasisTitels.has(basisNaam)) {
-            const bestaand = gegroepeerd[gezieneBasisTitels.get(basisNaam)];
+        if (gezieneBasisTitels.has(groepSleutel)) {
+            const bestaand = gegroepeerd[gezieneBasisTitels.get(groepSleutel)];
             if (versNummers && bestaand.versNummers) {
                 bestaand.versNummers = bestaand.versNummers.concat(versNummers);
             } else if (versNummers) {
                 bestaand.versNummers = [...versNummers];
             }
         } else {
-            gezieneBasisTitels.set(basisNaam, gegroepeerd.length);
-            gegroepeerd.push({ basisNaam, versNummers: versNummers ? [...versNummers] : null, fallbackTekst: item.tekst || '' });
+            gezieneBasisTitels.set(groepSleutel, gegroepeerd.length);
+            gegroepeerd.push({ basisNaam, versNummers: versNummers ? [...versNummers] : null });
         }
     });
 
     return gegroepeerd.map(g => {
-        let t = g.basisNaam.split(' - ')[0].trim();
+        let t = g.basisNaam.split(/\s+[-–—]\s+/)[0].trim();
         let label;
         if (formaat === 'nummers') {
             const m = t.match(/\d+.*$/);
@@ -19024,6 +19078,7 @@ function genereerStandaardZangLijst(formaat = 'afkorting') {
         } else {
             label = t.replace(/Weerklank Lied/i, "Lw")
                      .replace(/Weerklank Psalm/i, "Pw")
+                     .replace(/\bWeerklank\s+(?=\d)/i, "Lw ")
                      .replace(/Op Toonhoogte/i, "OTH")
                      .replace(/DNP Psalm/i, "Ps DNP")
                      .replace(/Psalm/i, "Ps")
@@ -19031,7 +19086,7 @@ function genereerStandaardZangLijst(formaat = 'afkorting') {
         }
         if (g.versNummers && g.versNummers.length > 0) {
             const unique = [...new Set(g.versNummers.map(n => parseInt(n, 10)).filter(n => !isNaN(n)))].sort((a,b) => a - b);
-            if (window.isHeleLiedOpWelkomstdia(g.basisNaam, unique, g.fallbackTekst)) {
+            if (window.isHeleLiedOpWelkomstdia(g.basisNaam, unique)) {
                 return label;
             }
             return label + ' : ' + unique.join(', ');
@@ -19040,8 +19095,32 @@ function genereerStandaardZangLijst(formaat = 'afkorting') {
     });
 }
 
+let _actiefWelkomLiedFormaat = 'afkorting';
+let _welkomstdiaLiederenHandmatig = false;
+let _laatsteWelkomZangSignatuur = '';
+
+function berekenWelkomZangSignatuur() {
+    return (liturgieVolgorde || [])
+        .filter(item => item && item.type === 'Zang')
+        .map(item => `${item.titel || ''}|${Array.isArray(item.geselecteerdeVerzen) ? item.geselecteerdeVerzen.join(',') : ''}`)
+        .join(';;');
+}
+
+function haalActueleWelkomZangLijst() {
+    const huidigeSig = berekenWelkomZangSignatuur();
+    const liedTa = document.getElementById('welkomLiederenInput');
+    if (_welkomstdiaLiederenHandmatig && huidigeSig === _laatsteWelkomZangSignatuur && liedTa && liedTa.value.trim()) {
+        return liedTa.value.split('\n').map(s => s.trim()).filter(Boolean);
+    }
+    return genereerStandaardZangLijst(_actiefWelkomLiedFormaat || 'afkorting');
+}
+window.haalActueleWelkomZangLijst = haalActueleWelkomZangLijst;
+
 function stelLiedPresetIn(formaat) {
-    const lijst = genereerStandaardZangLijst(formaat);
+    _actiefWelkomLiedFormaat = formaat || 'afkorting';
+    _welkomstdiaLiederenHandmatig = false;
+    _laatsteWelkomZangSignatuur = berekenWelkomZangSignatuur();
+    const lijst = genereerStandaardZangLijst(_actiefWelkomLiedFormaat);
     const ta = document.getElementById('welkomLiederenInput');
     if (ta) ta.value = lijst.join('\n');
     const toggle = document.getElementById('welkomToonLiederenToggle');
@@ -19049,7 +19128,7 @@ function stelLiedPresetIn(formaat) {
     ['afkorting', 'nummers', 'volledig'].forEach(p => {
         const btn = document.getElementById('preset-' + p);
         if (!btn) return;
-        if (p === formaat) {
+        if (p === _actiefWelkomLiedFormaat) {
             btn.classList.add('bg-blue-50', 'text-[#007AFF]', 'border-[#007AFF]/30');
             btn.classList.remove('bg-white', 'text-gray-700', 'border-gray-200');
         } else {
@@ -19058,6 +19137,9 @@ function stelLiedPresetIn(formaat) {
         }
     });
     updateWelkomstdiaPreview();
+    if (typeof previewItemIdx === 'number' && previewItemIdx < 0 && typeof window.tekenSlidePreview === 'function') {
+        window.tekenSlidePreview();
+    }
 }
 
 function wisPresetHighlight() {
@@ -19097,8 +19179,10 @@ function openWelkomstdiaModal() {
     if (qrToggle) qrToggle.checked = (typeof meeleesAan === 'function') ? meeleesAan() : true;
 
     const liedTa = document.getElementById('welkomLiederenInput');
-    if (!_welkomstdiaHandmatigAangepast || !liedTa || !liedTa.value.trim()) {
-        stelLiedPresetIn('afkorting');
+    const huidigeZangSig = berekenWelkomZangSignatuur();
+    const liturgieIsGewijzigd = (huidigeZangSig !== _laatsteWelkomZangSignatuur);
+    if (!_welkomstdiaLiederenHandmatig || liturgieIsGewijzigd || !liedTa || !liedTa.value.trim()) {
+        stelLiedPresetIn(_actiefWelkomLiedFormaat || 'afkorting');
     }
 
     const badge = document.getElementById('welkomModusBadge');
@@ -19282,6 +19366,9 @@ async function laadLokaleAfbeeldingAlsDataURL(relPad) {
 
 function exporteerMetStandaardWelkomstdia() {
     _welkomstdiaHandmatigAangepast = false;
+    _welkomstdiaLiederenHandmatig = false;
+    _actiefWelkomLiedFormaat = 'afkorting';
+    _laatsteWelkomZangSignatuur = berekenWelkomZangSignatuur();
     window._laatsteWelkomstdiaOpties = null;
     sluitWelkomstdiaModal();
     window.maakPowerPoint({ 
@@ -19306,19 +19393,23 @@ function exporteerMetAangepasteWelkomstdia() {
     const toonVertalingEl = document.getElementById('welkomToonVertalingDiaToggle');
     const toonVertalingDia = toonVertalingEl ? toonVertalingEl.checked : vertalingDiaAan();
 
-    _welkomstdiaHandmatigAangepast = true;
+    _laatsteWelkomZangSignatuur = berekenWelkomZangSignatuur();
     const opties = {
         titel: titel,
         toonGemeente: toonGemeente,
         gemeente: gemeente,
         toonLiederen: toonLiederen,
         zangLijst: zangLijst,
+        zangSignatuur: _laatsteWelkomZangSignatuur,
         toonMeeleesQr: toonMeeleesQr,
         toonVertalingDia: toonVertalingDia
     };
     window._laatsteWelkomstdiaOpties = opties;
 
     sluitWelkomstdiaModal();
+    if (typeof previewItemIdx === 'number' && previewItemIdx < 0 && typeof window.tekenSlidePreview === 'function') {
+        window.tekenSlidePreview();
+    }
     window.maakPowerPoint(opties);
 }
 
@@ -19520,11 +19611,17 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
 
     let zangLijst = [];
     if (isCustom) {
-        if (customOpties.toonLiederen && Array.isArray(customOpties.zangLijst) && customOpties.zangLijst.length > 0) {
-            zangLijst = customOpties.zangLijst;
+        if (customOpties.toonLiederen) {
+            const huidigeSig = (typeof berekenWelkomZangSignatuur === 'function') ? berekenWelkomZangSignatuur() : '';
+            const isVerouderd = Boolean(customOpties.zangSignatuur && huidigeSig && customOpties.zangSignatuur !== huidigeSig);
+            if (!isVerouderd && Array.isArray(customOpties.zangLijst) && customOpties.zangLijst.length > 0) {
+                zangLijst = customOpties.zangLijst;
+            } else {
+                zangLijst = genereerStandaardZangLijst(_actiefWelkomLiedFormaat || 'afkorting');
+            }
         }
     } else {
-        zangLijst = genereerStandaardZangLijst('afkorting');
+        zangLijst = genereerStandaardZangLijst(_actiefWelkomLiedFormaat || 'afkorting');
     }
 
     if (zangLijst.length > 0) {
@@ -20208,7 +20305,7 @@ window.verstuurExportFeedback = async function() {
                     <!-- Editable Songs Textarea -->
                     <div class="flex flex-col gap-1">
                         <span class="text-[10px] text-gray-400 uppercase font-bold">Tekst op dia (één regel per lied):</span>
-                        <textarea id="welkomLiederenInput" rows="4" oninput="_welkomstdiaHandmatigAangepast = true; updateWelkomstdiaPreview(); wisPresetHighlight();" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl p-3 text-xs leading-relaxed focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all resize-none font-mono"></textarea>
+                        <textarea id="welkomLiederenInput" rows="4" oninput="_welkomstdiaHandmatigAangepast = true; _welkomstdiaLiederenHandmatig = true; _laatsteWelkomZangSignatuur = berekenWelkomZangSignatuur(); updateWelkomstdiaPreview(); wisPresetHighlight();" class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl p-3 text-xs leading-relaxed focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 outline-none transition-all resize-none font-mono"></textarea>
                     </div>
                 </div>
 
