@@ -425,60 +425,61 @@
         });
     }
 
-    async function logInMetGoogle() {
+    function logInMetGoogle() {
         if (!_auth) return;
         const wasAlInApp = Boolean(_actiefProfiel && _actiefProfiel.status === 'approved');
         const btn = document.getElementById('authGoogleLoginBtn');
         const origHtml = btn ? btn.innerHTML : '';
         if (btn) {
             btn.disabled = true;
-            btn.innerHTML = '<span>⏳</span><span>Bezig met inloggen...</span>';
+            btn.innerHTML = '<span>⏳</span><span>Google-venster openen...</span>';
         }
         if (!wasAlInApp) toonGateStatus('login', { error: '' });
 
-        try {
-            await _auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-            const provider = new firebase.auth.GoogleAuthProvider();
-            provider.setCustomParameters({ prompt: 'select_account' });
+        // BELANGRIJK voor Safari/iOS: roep signInWithPopup SYNCHROON aan binnen de klik
+        // (geen await ervoor!), anders blokkeert Safari de popup stilzwijgend.
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
 
-            const isIosStandalone = Boolean(global.navigator && global.navigator.standalone);
-            if (isIosStandalone) {
-                await _auth.signInWithRedirect(provider);
-                return;
-            }
-            await _auth.signInWithPopup(provider);
-        } catch (err) {
-            console.error('Google login fout:', err);
-            const code = err && err.code ? err.code : '';
-            if (code === 'auth/popup-blocked' || code === 'auth/web-storage-unsupported') {
-                try {
-                    const provider = new firebase.auth.GoogleAuthProvider();
-                    await _auth.signInWithRedirect(provider);
-                    return;
-                } catch (e2) {
-                    console.error('Redirect login mislukt:', e2);
+        _auth.signInWithPopup(provider)
+            .then((cred) => {
+                if (cred && cred.user) {
+                    if (_deviceWatchUnsub) { try { _deviceWatchUnsub(); } catch (e) {} _deviceWatchUnsub = null; }
+                    if (!wasAlInApp) toonGateStatus('loading');
+                    startUsersListener(cred.user);
                 }
-            }
+            })
+            .catch((err) => {
+                console.error('Google login fout:', err);
+                const code = err && err.code ? err.code : '';
+                if (code === 'auth/popup-blocked' || code === 'auth/web-storage-unsupported') {
+                    // Laatste redmiddel als popups geblokkeerd zijn
+                    _auth.signInWithRedirect(provider).catch((e2) => {
+                        toonGateStatus('login', { error: 'Popup geblokkeerd door browser (' + (e2.code || code) + '). Sta popups toe voor deze site.' });
+                    });
+                    return;
+                }
 
-            let melding = 'Inloggen met Google is mislukt. Probeer het opnieuw.';
-            if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-                melding = 'Inlogvenster gesloten. Klik nogmaals op Inloggen met Google.';
-            } else if (code === 'auth/operation-not-allowed') {
-                melding = 'Google-login staat nog uit in Firebase Console (Authentication → Sign-in method → Google aanzetten).';
-            } else if (code === 'auth/unauthorized-domain') {
-                melding = 'Dit domein staat nog niet bij Authorized domains in Firebase Console (' + global.location.hostname + ').';
-            }
-            if (wasAlInApp) {
-                if (typeof global.toonToast === 'function') global.toonToast(melding, 'info');
-            } else {
-                toonGateStatus('login', { error: melding });
-            }
-        } finally {
-            if (btn) {
-                btn.disabled = false;
-                btn.innerHTML = origHtml;
-            }
-        }
+                let melding = 'Inloggen met Google is mislukt (' + (code || err.message || 'onbekend') + ').';
+                if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+                    melding = 'Inlogvenster gesloten. Klik nogmaals op Inloggen met Google.';
+                } else if (code === 'auth/operation-not-allowed') {
+                    melding = 'Google-login staat nog uit in Firebase Console (Authentication → Sign-in method → Google aanzetten).';
+                } else if (code === 'auth/unauthorized-domain') {
+                    melding = 'Dit domein staat nog niet bij Authorized domains in Firebase Console (' + global.location.hostname + ').';
+                }
+                if (wasAlInApp) {
+                    if (typeof global.toonToast === 'function') global.toonToast(melding, 'info');
+                } else {
+                    toonGateStatus('login', { error: melding });
+                }
+            })
+            .finally(() => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            });
     }
 
     async function logUitAccount() {

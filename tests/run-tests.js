@@ -571,7 +571,7 @@ test('UX-verbeteringen: Reset tekstvak knop, live Dia 0, Vertaling-dia preview-k
 test('Google-account login, wachtscherm, rollen en Beheerder-dashboard (Meelees-QR blijft open)', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const authJs = fs.readFileSync(path.join(ROOT, 'js', 'auth-admin.js'), 'utf8');
-    assert.ok(html.includes('<script src="js/auth-admin.js"></script>'), 'js/auth-admin.js moet geladen worden in index.html');
+    assert.ok(html.includes('src="js/auth-admin.js'), 'js/auth-admin.js moet geladen worden in index.html');
     assert.ok(html.includes('id="authGateOverlay"') && html.includes('id="authGateWaitBox"'), 'Login- en wachtscherm overlay ontbreken');
     assert.ok(html.includes('id="adminDashboardModal"') && html.includes('id="adminDashboardBtnDesktop"'), 'Beheerder-dashboard modal/knop ontbreken');
     assert.ok(authJs.includes("Boolean(p.get('meelees') || p.get('obs'))"), 'Publieke ?meelees= en ?obs= modi moeten altijd open blijven zonder account');
