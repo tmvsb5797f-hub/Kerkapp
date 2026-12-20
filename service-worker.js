@@ -1,7 +1,7 @@
 // Service worker voor Liturgie Assistent Pro.
 // Doel: de app laadt en werkt ook op wankele kerk-wifi. HTML is network-first
 // (zodat updates direct binnenkomen), statische bestanden zijn cache-first.
-const CACHE = 'liturgie-v91';
+const CACHE = 'liturgie-v92';
 const APP_SHELL = [
   './',
   './index.html',
@@ -87,6 +87,20 @@ self.addEventListener('fetch', (e) => {
           return (await caches.match('./index.html')) || Response.error();
         }
         return Response.error();
+      }
+    }
+    // Eigen JS-modules (/js/*.js): network-first zodat fixes direct binnenkomen, met offline cache-fallback.
+    if (url.origin === location.origin && url.pathname.includes('/js/') && url.pathname.endsWith('.js')) {
+      try {
+        const res = await fetch(req);
+        if (res && res.status === 200) {
+          const c = await caches.open(CACHE);
+          c.put(req, res.clone());
+        }
+        return res;
+      } catch (err) {
+        const cachedJs = await caches.match(req);
+        return cachedJs || Response.error();
       }
     }
     // Statische bestanden: eerst cache, anders netwerk (en runtime cachen).

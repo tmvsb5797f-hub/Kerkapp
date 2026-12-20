@@ -56,18 +56,57 @@
         return `KERK-${rnd(4)}-${rnd(4)}`;
     }
 
+    function leesDeviceCookie() {
+        try {
+            const m = String(document.cookie || '').match(/(?:^|;\s*)kerkapp_device_uid=(KERK-[A-Z0-9]{4}-[A-Z0-9]{4})(?:;|$)/i);
+            return m ? m[1].toUpperCase() : '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function schrijfDeviceSpiegels(id) {
+        if (!/^KERK-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(id)) return;
+        try { localStorage.setItem(DEVICE_ID_STORAGE_KEY, id); } catch (e) {}
+        try {
+            document.cookie = `${DEVICE_ID_STORAGE_KEY}=${id}; max-age=315360000; path=/; SameSite=Lax`;
+        } catch (e) {}
+        try {
+            if (global.KerkDB && typeof global.KerkDB.setItem === 'function') {
+                global.KerkDB.setItem(DEVICE_ID_STORAGE_KEY, id).catch(() => {});
+            }
+        } catch (e) {}
+    }
+
     function getOfMaakApparaatId() {
         let id = '';
         try {
             id = (localStorage.getItem(DEVICE_ID_STORAGE_KEY) || '').trim().toUpperCase();
-            if (!/^KERK-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(id)) {
-                id = genereerApparaatCode();
-                localStorage.setItem(DEVICE_ID_STORAGE_KEY, id);
-            }
-        } catch (e) {
-            id = id || genereerApparaatCode();
+        } catch (e) {}
+        if (!/^KERK-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(id)) {
+            id = leesDeviceCookie();
         }
+        if (!/^KERK-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(id)) {
+            id = genereerApparaatCode();
+        }
+        schrijfDeviceSpiegels(id);
         return id;
+    }
+
+    async function herstelApparaatIdUitIndexedDB() {
+        try {
+            if (global.KerkDB && typeof global.KerkDB.getItem === 'function') {
+                const idbVal = await global.KerkDB.getItem(DEVICE_ID_STORAGE_KEY);
+                const schoon = String(idbVal || '').trim().toUpperCase();
+                if (/^KERK-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(schoon)) {
+                    schrijfDeviceSpiegels(schoon);
+                    const devCodeEl = document.getElementById('authGateDeviceIdCode');
+                    if (devCodeEl) devCodeEl.textContent = schoon;
+                    return schoon;
+                }
+            }
+        } catch (e) {}
+        return getOfMaakApparaatId();
     }
 
     function normaliseerApparaatId(raw) {
@@ -1018,6 +1057,7 @@
 
         // 2. Beamer-app: Google-account met permanente lokale sessie + rol-gate + offline-zekerheid
         const mijnApparaatId = getOfMaakApparaatId();
+        herstelApparaatIdUitIndexedDB();
         const gecachedProfiel = leesAuthCache();
         if (gecachedProfiel) {
             // Direct openen vanuit lokale cache zodat offline op zondagochtend nooit blokkeert;

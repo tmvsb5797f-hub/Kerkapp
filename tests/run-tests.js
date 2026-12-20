@@ -597,6 +597,10 @@ test('Audit-fixes: offline auth-cache, lied-match met ondertitel " - ..." en pop
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     assert.strictEqual(/\.doc\(\s*['"]__[^'"]+__['"]\s*\)/.test(authJs), false, 'auth-admin.js mag geen gereserveerde Firestore __...__ doc-IDs gebruiken');
     assert.strictEqual(/\.doc\(\s*['"]__[^'"]+__['"]\s*\)/.test(html), false, 'index.html mag geen gereserveerde Firestore __...__ doc-IDs gebruiken');
+    // 3-dubbele Device ID opslag (localStorage + IndexedDB + 10-jaar cookie) + SW network-first voor js/
+    assert.ok(authJs.includes('function schrijfDeviceSpiegels(id)') && authJs.includes('document.cookie') && authJs.includes('KerkDB.setItem'), '3-dubbele Device ID opslag ontbreekt');
+    const sw = fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8');
+    assert.ok(sw.includes("url.pathname.includes('/js/') && url.pathname.endsWith('.js')"), 'Service Worker moet network-first voor /js/*.js ondersteunen');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
