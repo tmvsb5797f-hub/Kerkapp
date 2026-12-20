@@ -1,0 +1,757 @@
+// Google Account-login, rolbeheer (Beheerder / Beamerteam) en Beheerder-dashboard
+// voor Liturgie Assistent Pro.
+// Publieke modi (?meelees=... en ?obs=...) blijven 100% open zonder account.
+(function (global) {
+    'use strict';
+
+    const USERS_DOC_PATH = 'liturgieen/__app_users__';
+    let _auth = null;
+    let _db = null;
+    let _usersUnsub = null;
+    let _usersMap = {};
+    let _actiefProfiel = null;
+    let _actieveAdminTab = 'team';
+    let _laatsteLoginTouchUid = null;
+
+    function isPubliekeModus() {
+        try {
+            const p = new URLSearchParams(global.location.search);
+            return Boolean(p.get('meelees') || p.get('obs'));
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function esc(str) {
+        if (typeof global.escapeHtml === 'function') return global.escapeHtml(str);
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function formatDatumTijd(ts) {
+        if (!ts) return '—';
+        try {
+            const d = new Date(ts);
+            if (isNaN(d.getTime())) return '—';
+            return d.toLocaleString('nl-NL', {
+                day: 'numeric',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        } catch (e) {
+            return '—';
+        }
+    }
+
+    function getUsersDocRef() {
+        return _db.collection('liturgieen').doc('__app_users__');
+    }
+
+    function telActieveAdmins(users) {
+        return Object.values(users || {}).filter(u => u && u.role === 'admin' && u.status === 'approved').length;
+    }
+
+    function telWachtenden(users) {
+        return Object.values(users || {}).filter(u => u && u.status === 'pending').length;
+    }
+
+    function toonGateStatus(mode, extra = {}) {
+        const overlay = document.getElementById('authGateOverlay');
+        if (!overlay) return;
+        const loginBox = document.getElementById('authGateLoginBox');
+        const waitBox = document.getElementById('authGateWaitBox');
+        const revokedBox = document.getElementById('authGateRevokedBox');
+        const loadingBox = document.getElementById('authGateLoadingBox');
+        const errBox = document.getElementById('authGateError');
+
+        if (mode === 'hidden') {
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+            return;
+        }
+
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+
+        [loginBox, waitBox, revokedBox, loadingBox].forEach(el => {
+            if (el) el.classList.add('hidden');
+        });
+
+        if (mode === 'loading' && loadingBox) loadingBox.classList.remove('hidden');
+        if (mode === 'login' && loginBox) loginBox.classList.remove('hidden');
+        if (mode === 'pending' && waitBox) {
+            waitBox.classList.remove('hidden');
+            const nameEl = document.getElementById('authWaitUserName');
+            const emailEl = document.getElementById('authWaitUserEmail');
+            const avatarEl = document.getElementById('authWaitUserAvatar');
+            if (nameEl) nameEl.textContent = extra.displayName || 'Nieuwe gebruiker';
+            if (emailEl) emailEl.textContent = extra.email || '';
+            if (avatarEl && extra.photoURL) {
+                avatarEl.src = extra.photoURL;
+                avatarEl.classList.remove('hidden');
+            }
+        }
+        if (mode === 'revoked' && revokedBox) {
+            revokedBox.classList.remove('hidden');
+            const emailEl = document.getElementById('authRevokedUserEmail');
+            if (emailEl) emailEl.textContent = extra.email || '';
+        }
+
+        if (errBox) {
+            if (extra.error) {
+                errBox.textContent = extra.error;
+                errBox.classList.remove('hidden');
+            } else {
+                errBox.textContent = '';
+                errBox.classList.add('hidden');
+            }
+        }
+    }
+
+    function werkAccountHeaderUIBij() {
+        const profiel = _actiefProfiel;
+        const isAdmin = Boolean(profiel && profiel.role === 'admin' && profiel.status === 'approved');
+        const pendingCount = telWachtenden(_usersMap);
+
+        // 1. Admin Dashboard knoppen (desktop + mobiel)
+        ['adminDashboardBtnDesktop', 'adminDashboardBtnMobile'].forEach(id => {
+            const btn = document.getElementById(id);
+            if (!btn) return;
+            btn.classList.toggle('hidden', !isAdmin);
+            btn.classList.toggle('inline-flex', isAdmin);
+        });
+
+        ['adminPendingBadgeDesktop', 'adminPendingBadgeMobile'].forEach(id => {
+            const badge = document.getElementById(id);
+            if (!badge) return;
+            if (isAdmin && pendingCount > 0) {
+                badge.textContent = String(pendingCount);
+                badge.classList.remove('hidden');
+                badge.classList.add('inline-flex');
+            } else {
+                badge.classList.add('hidden');
+                badge.classList.remove('inline-flex');
+            }
+        });
+
+        // 2. Account pill (desktop + mobiel)
+        const voornaam = profiel ? (profiel.displayName || profiel.email || 'Account').split(/\s+/)[0] : '';
+        ['accountPillDesktop', 'accountPillMobile'].forEach(id => {
+            const pill = document.getElementById(id);
+            if (!pill) return;
+            pill.classList.toggle('hidden', !profiel);
+            pill.classList.toggle('inline-flex', Boolean(profiel));
+        });
+
+        const deskName = document.getElementById('accountPillNameDesktop');
+        if (deskName) deskName.textContent = voornaam;
+        ['accountPillAvatarDesktop', 'accountPillAvatarMobile'].forEach(id => {
+            const img = document.getElementById(id);
+            if (!img) return;
+            if (profiel && profiel.photoURL) {
+                img.src = profiel.photoURL;
+                img.classList.remove('hidden');
+            } else {
+                img.classList.add('hidden');
+            }
+        });
+
+        // Synchroniseer accountnaam naar bibliotheek-logboek
+        if (profiel && profiel.displayName) {
+            try {
+                localStorage.setItem('kerkapp_gebruiker_naam', profiel.displayName);
+            } catch (e) {}
+        }
+    }
+
+    async function registreerOfUpdateGebruiker(user, huidigeUsers) {
+        const users = { ...(huidigeUsers || {}) };
+        const bestaand = users[user.uid];
+        const nu = Date.now();
+        const heeftAlAdmins = telActieveAdmins(users) > 0;
+
+        if (!bestaand) {
+            // Eerste Google-gebruiker ooit (als er nog 0 beheerders zijn) wordt automatisch Hoofdbeheerder
+            const isEersteBeheerder = !heeftAlAdmins;
+            const nieuwProfiel = {
+                uid: user.uid,
+                email: user.email || '',
+                displayName: user.displayName || (user.email ? user.email.split('@')[0] : 'Gebruiker'),
+                photoURL: user.photoURL || '',
+                role: isEersteBeheerder ? 'admin' : 'beamer',
+                status: isEersteBeheerder ? 'approved' : 'pending',
+                createdAt: nu,
+                lastLoginAt: nu
+            };
+            await getUsersDocRef().set({
+                bron: 'systeem_users',
+                users: { [user.uid]: nieuwProfiel },
+                bijgewerktOp: nu
+            }, { merge: true });
+            _laatsteLoginTouchUid = user.uid;
+            if (isEersteBeheerder && typeof global.toonToast === 'function') {
+                global.toonToast('👑 Welkom! Je bent als Hoofdbeheerder ingesteld.', 'success');
+            }
+            return nieuwProfiel;
+        }
+
+        // Update alleen lastLoginAt / profielgegevens één keer per sessie
+        if (_laatsteLoginTouchUid !== user.uid) {
+            _laatsteLoginTouchUid = user.uid;
+            const bijgewerkt = {
+                ...bestaand,
+                email: user.email || bestaand.email || '',
+                displayName: user.displayName || bestaand.displayName || 'Gebruiker',
+                photoURL: user.photoURL || bestaand.photoURL || '',
+                lastLoginAt: nu
+            };
+            getUsersDocRef().set({
+                bron: 'systeem_users',
+                users: { [user.uid]: bijgewerkt },
+                bijgewerktOp: nu
+            }, { merge: true }).catch(() => {});
+            return bijgewerkt;
+        }
+
+        return bestaand;
+    }
+
+    function startUsersListener(user, onReadyResolve) {
+        if (_usersUnsub) {
+            try { _usersUnsub(); } catch (e) {}
+            _usersUnsub = null;
+        }
+
+        let opgelost = false;
+        const resolveEenmalig = (val) => {
+            if (!opgelost && typeof onReadyResolve === 'function') {
+                opgelost = true;
+                onReadyResolve(val);
+            }
+        };
+
+        _usersUnsub = getUsersDocRef().onSnapshot(async (snap) => {
+            const data = snap.exists ? (snap.data() || {}) : {};
+            const users = (data.users && typeof data.users === 'object') ? data.users : {};
+            _usersMap = users;
+
+            try {
+                const profiel = await registreerOfUpdateGebruiker(user, users);
+                _usersMap[user.uid] = profiel;
+                _actiefProfiel = profiel;
+                global._actieveAccount = profiel;
+
+                if (profiel.status === 'approved') {
+                    toonGateStatus('hidden');
+                    werkAccountHeaderUIBij();
+                    if (typeof global.registreerBezoek === 'function') global.registreerBezoek();
+                    resolveEenmalig(true);
+                } else if (profiel.status === 'revoked') {
+                    werkAccountHeaderUIBij();
+                    toonGateStatus('revoked', profiel);
+                } else {
+                    werkAccountHeaderUIBij();
+                    toonGateStatus('pending', profiel);
+                }
+
+                // Als Beheerder-dashboard openstaat, ververs de lijst live
+                const dash = document.getElementById('adminDashboardModal');
+                if (dash && !dash.classList.contains('hidden') && _actieveAdminTab === 'team') {
+                    renderAdminTeamTab();
+                }
+            } catch (e) {
+                console.error('Fout bij controleren accountstatus:', e);
+                toonGateStatus('login', {
+                    error: 'Kon accountstatus niet ophalen uit de cloud. Controleer je internetverbinding.'
+                });
+            }
+        }, (err) => {
+            console.error('Users listener fout:', err);
+            toonGateStatus('login', {
+                error: 'Geen verbinding met accountbeheer (' + (err.code || err.message) + ').'
+            });
+        });
+    }
+
+    async function logInMetGoogle() {
+        if (!_auth) return;
+        const btn = document.getElementById('authGoogleLoginBtn');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span>⏳</span><span>Bezig met inloggen...</span>';
+        }
+        toonGateStatus('login', { error: '' });
+
+        try {
+            await _auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+            const provider = new firebase.auth.GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: 'select_account' });
+
+            const isIosStandalone = Boolean(global.navigator && global.navigator.standalone);
+            if (isIosStandalone) {
+                await _auth.signInWithRedirect(provider);
+                return;
+            }
+            await _auth.signInWithPopup(provider);
+        } catch (err) {
+            console.error('Google login fout:', err);
+            const code = err && err.code ? err.code : '';
+            if (code === 'auth/popup-blocked' || code === 'auth/web-storage-unsupported') {
+                try {
+                    const provider = new firebase.auth.GoogleAuthProvider();
+                    await _auth.signInWithRedirect(provider);
+                    return;
+                } catch (e2) {
+                    console.error('Redirect login mislukt:', e2);
+                }
+            }
+
+            let melding = 'Inloggen met Google is mislukt. Probeer het opnieuw.';
+            if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+                melding = 'Inlogvenster gesloten. Klik nogmaals op Inloggen met Google.';
+            } else if (code === 'auth/operation-not-allowed') {
+                melding = 'Google-login staat nog uit in Firebase Console (Authentication → Sign-in method → Google aanzetten).';
+            } else if (code === 'auth/unauthorized-domain') {
+                melding = 'Dit domein staat nog niet bij Authorized domains in Firebase Console (' + global.location.hostname + ').';
+            }
+            toonGateStatus('login', { error: melding });
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        }
+    }
+
+    async function logUitAccount() {
+        if (!_auth) return;
+        try {
+            if (_usersUnsub) {
+                _usersUnsub();
+                _usersUnsub = null;
+            }
+            _actiefProfiel = null;
+            global._actieveAccount = null;
+            _laatsteLoginTouchUid = null;
+            sluitAdminDashboard();
+            await _auth.signOut();
+            werkAccountHeaderUIBij();
+            toonGateStatus('login');
+            if (typeof global.toonToast === 'function') {
+                global.toonToast('Je bent uitgelogd.', 'info');
+            }
+        } catch (e) {
+            console.error('Uitloggen mislukt:', e);
+        }
+    }
+
+    // --- BEHEERDER-DASHBOARD ---
+    function isHuidigeGebruikerAdmin() {
+        return Boolean(_actiefProfiel && _actiefProfiel.role === 'admin' && _actiefProfiel.status === 'approved');
+    }
+
+    function openAdminDashboard(tab = 'team') {
+        if (!isHuidigeGebruikerAdmin()) {
+            if (typeof global.toonToast === 'function') {
+                global.toonToast('Alleen beheerders hebben toegang tot dit dashboard.', 'error');
+            }
+            return;
+        }
+        const modal = document.getElementById('adminDashboardModal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        wisselAdminTab(tab || 'team');
+    }
+
+    function sluitAdminDashboard() {
+        const modal = document.getElementById('adminDashboardModal');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+
+    function wisselAdminTab(tab) {
+        _actieveAdminTab = tab;
+        ['team', 'logboek', 'statistieken'].forEach(t => {
+            const btn = document.getElementById('adminTabBtn_' + t);
+            const panel = document.getElementById('adminTabPanel_' + t);
+            const actief = t === tab;
+            if (btn) {
+                btn.className = actief
+                    ? 'flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-white dark:bg-[#2C2C2E] text-[#007AFF] shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5'
+                    : 'flex-1 py-2 px-3 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-[#1D1D1F] dark:hover:text-white transition-all cursor-pointer flex items-center justify-center gap-1.5';
+            }
+            if (panel) panel.classList.toggle('hidden', !actief);
+        });
+
+        if (tab === 'team') renderAdminTeamTab();
+        else if (tab === 'logboek') laadAdminLogboekTab();
+        else if (tab === 'statistieken') laadAdminStatistiekenTab();
+    }
+
+    async function wijzigGebruikerStatusOfRol(uid, updates, toastTekst) {
+        if (!isHuidigeGebruikerAdmin() || !uid || !_usersMap[uid]) return;
+        const huidig = _usersMap[uid];
+
+        // Bescherming: laat nooit de allerlaatste beheerder zichzelf degraderen of intrekken
+        const isZelfAdmin = huidig.role === 'admin' && huidig.status === 'approved';
+        const wordtGeenAdminMeer = (updates.role && updates.role !== 'admin') || (updates.status && updates.status !== 'approved');
+        if (isZelfAdmin && wordtGeenAdminMeer && telActieveAdmins(_usersMap) <= 1) {
+            if (typeof global.toonToast === 'function') {
+                global.toonToast('Er moet altijd minimaal één beheerder actief blijven.', 'warning');
+            }
+            return;
+        }
+
+        const nieuw = {
+            ...huidig,
+            ...updates,
+            gewijzigdDoor: _actiefProfiel.displayName || _actiefProfiel.email || 'Beheerder',
+            gewijzigdOp: Date.now()
+        };
+
+        try {
+            await getUsersDocRef().set({
+                bron: 'systeem_users',
+                users: { [uid]: nieuw },
+                bijgewerktOp: Date.now()
+            }, { merge: true });
+            if (toastTekst && typeof global.toonToast === 'function') {
+                global.toonToast(toastTekst, 'success');
+            }
+        } catch (e) {
+            console.error('Kon gebruiker niet bijwerken:', e);
+            if (typeof global.toonToast === 'function') {
+                global.toonToast('Opslaan mislukt: ' + (e.message || e), 'error');
+            }
+        }
+    }
+
+    function renderAdminTeamTab() {
+        const container = document.getElementById('adminTeamLijst');
+        if (!container) return;
+
+        const alle = Object.values(_usersMap || {}).filter(Boolean);
+        const wachtend = alle.filter(u => u.status === 'pending').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        const actief = alle.filter(u => u.status === 'approved').sort((a, b) => {
+            if (a.role === 'admin' && b.role !== 'admin') return -1;
+            if (b.role === 'admin' && a.role !== 'admin') return 1;
+            return (a.displayName || '').localeCompare(b.displayName || '', 'nl');
+        });
+        const ingetrokken = alle.filter(u => u.status === 'revoked').sort((a, b) => (b.gewijzigdOp || 0) - (a.gewijzigdOp || 0));
+
+        const tabBadge = document.getElementById('adminTabTeamBadge');
+        if (tabBadge) {
+            tabBadge.textContent = String(wachtend.length);
+            tabBadge.classList.toggle('hidden', wachtend.length === 0);
+        }
+
+        let html = '';
+
+        // 1. Openstaande aanvragen
+        html += `<div class="space-y-2">
+            <div class="flex items-center justify-between">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">⏳ Wachtend op goedkeuring (${wachtend.length})</h4>
+            </div>`;
+        if (wachtend.length === 0) {
+            html += `<p class="text-xs text-gray-400 bg-gray-50 dark:bg-white/5 rounded-xl px-3.5 py-2.5 border border-gray-100 dark:border-white/10">Geen openstaande toegangsaanvragen.</p>`;
+        } else {
+            wachtend.forEach(u => {
+                html += `
+                <div class="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        ${u.photoURL ? `<img src="${esc(u.photoURL)}" class="w-9 h-9 rounded-full border border-white shadow-xs shrink-0" alt=""/>` : `<div class="w-9 h-9 rounded-full bg-amber-200 text-amber-800 font-bold text-xs flex items-center justify-center shrink-0">${esc((u.displayName || '?').charAt(0).toUpperCase())}</div>`}
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-[#1D1D1F] dark:text-white truncate">${esc(u.displayName || 'Onbekend')}</div>
+                            <div class="text-[11px] text-gray-500 dark:text-gray-400 truncate">${esc(u.email || '')}</div>
+                            <div class="text-[10px] text-amber-700/80 dark:text-amber-300/80">Aangevraagd: ${esc(formatDatumTijd(u.createdAt))}</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button type="button" onclick="window.AuthAdmin.goedkeuren('${esc(u.uid)}', 'beamer')" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-[#34C759] hover:bg-green-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer">✓ Beamerteam</button>
+                        <button type="button" onclick="window.AuthAdmin.goedkeuren('${esc(u.uid)}', 'admin')" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-[#007AFF] hover:bg-blue-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer">👑 Beheerder</button>
+                        <button type="button" onclick="window.AuthAdmin.intrekken('${esc(u.uid)}')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white dark:bg-white/10 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/40 hover:bg-red-50 cursor-pointer">✕</button>
+                    </div>
+                </div>`;
+            });
+        }
+        html += `</div>`;
+
+        // 2. Actieve teamleden
+        html += `<div class="space-y-2 pt-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">✅ Actieve teamleden (${actief.length})</h4>`;
+        actief.forEach(u => {
+            const isZelf = _actiefProfiel && u.uid === _actiefProfiel.uid;
+            const isAdmin = u.role === 'admin';
+            const rolBadge = isAdmin
+                ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-[#007AFF] dark:bg-blue-900/50 dark:text-blue-300">👑 Beheerder</span>`
+                : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Beamerteam</span>`;
+            html += `
+            <div class="p-3 rounded-2xl bg-white dark:bg-[#2C2C2E] border border-gray-200/70 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    ${u.photoURL ? `<img src="${esc(u.photoURL)}" class="w-8 h-8 rounded-full border border-gray-200 shrink-0" alt=""/>` : `<div class="w-8 h-8 rounded-full bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-white font-bold text-xs flex items-center justify-center shrink-0">${esc((u.displayName || '?').charAt(0).toUpperCase())}</div>`}
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs font-bold text-[#1D1D1F] dark:text-white truncate">${esc(u.displayName || 'Onbekend')}${isZelf ? ' (jij)' : ''}</span>
+                            ${rolBadge}
+                        </div>
+                        <div class="text-[11px] text-gray-500 dark:text-gray-400 truncate">${esc(u.email || '')} · laatst: ${esc(formatDatumTijd(u.lastLoginAt))}</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    ${isAdmin
+                        ? `<button type="button" onclick="window.AuthAdmin.zetRol('${esc(u.uid)}', 'beamer')" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300 hover:bg-gray-200 cursor-pointer" title="Omzetten naar Beamerteam">Naar Beamerteam</button>`
+                        : `<button type="button" onclick="window.AuthAdmin.zetRol('${esc(u.uid)}', 'admin')" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] dark:text-blue-300 hover:bg-blue-100 cursor-pointer" title="Maak Beheerder">Maak Beheerder</button>`
+                    }
+                    ${!isZelf ? `<button type="button" onclick="window.AuthAdmin.intrekken('${esc(u.uid)}')" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 cursor-pointer">Intrekken</button>` : ''}
+                </div>
+            </div>`;
+        });
+        html += `</div>`;
+
+        // 3. Ingetrokken
+        if (ingetrokken.length > 0) {
+            html += `<div class="space-y-2 pt-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-gray-400">🚫 Ingetrokken / afgewezen (${ingetrokken.length})</h4>`;
+            ingetrokken.forEach(u => {
+                html += `
+                <div class="p-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200/60 dark:border-white/10 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="text-xs font-semibold text-gray-600 dark:text-gray-300 truncate">${esc(u.displayName || 'Onbekend')}</div>
+                        <div class="text-[10px] text-gray-400 truncate">${esc(u.email || '')}</div>
+                    </div>
+                    <button type="button" onclick="window.AuthAdmin.goedkeuren('${esc(u.uid)}', 'beamer')" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-white dark:bg-white/10 text-emerald-600 dark:text-emerald-400 border border-gray-200 dark:border-white/10 hover:bg-emerald-50 cursor-pointer shrink-0">Herstellen</button>
+                </div>`;
+            });
+            html += `</div>`;
+        }
+
+        container.innerHTML = html;
+    }
+
+    async function laadAdminLogboekTab() {
+        const container = document.getElementById('adminLogboekLijst');
+        if (!container || !_db) return;
+        container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Logboek ophalen...</p>';
+        try {
+            const snap = await _db.collection('liturgieen').doc('__bibliotheek_log__').get();
+            const entries = (snap.exists && Array.isArray(snap.data()?.entries)) ? snap.data().entries : [];
+            const zoek = (document.getElementById('adminLogboekZoek')?.value || '').trim().toLowerCase();
+            const gefilterd = zoek
+                ? entries.filter(e =>
+                    (e.titel || '').toLowerCase().includes(zoek) ||
+                    (e.afzender || '').toLowerCase().includes(zoek) ||
+                    (e.gemeente || '').toLowerCase().includes(zoek)
+                )
+                : entries;
+
+            if (gefilterd.length === 0) {
+                container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Geen logboekregels gevonden.</p>';
+                return;
+            }
+
+            container.innerHTML = gefilterd.map(e => {
+                const badgeClass = e.actie === 'verwijderd'
+                    ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
+                    : (e.actie === 'bijgewerkt'
+                        ? 'bg-blue-100 text-[#007AFF] dark:bg-blue-900/40 dark:text-blue-300'
+                        : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300');
+                return `
+                <div class="p-2.5 rounded-xl bg-white dark:bg-[#2C2C2E] border border-gray-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase ${badgeClass}">${esc(e.actie || 'nieuw')}</span>
+                            <span class="text-xs font-bold text-[#1D1D1F] dark:text-white truncate">${esc(e.titel || '')}</span>
+                            ${e.verzenAantal ? `<span class="text-[10px] text-gray-400">(${esc(e.verzenAantal)} verzen)</span>` : ''}
+                        </div>
+                        <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 truncate">
+                            👤 <strong>${esc(e.afzender || 'Onbekend')}</strong> · ⛪ ${esc(e.gemeente || '')}
+                        </div>
+                    </div>
+                    <span class="text-[10px] text-gray-400 font-mono shrink-0">${esc(formatDatumTijd(e.tijdstip))}</span>
+                </div>`;
+            }).join('');
+        } catch (e) {
+            container.innerHTML = '<p class="text-xs text-red-500 text-center py-6">Kon logboek niet ophalen.</p>';
+        }
+    }
+
+    async function laadAdminStatistiekenTab() {
+        const container = document.getElementById('adminStatsInhoud');
+        if (!container || !_db) return;
+        container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Statistieken berekenen...</p>';
+
+        try {
+            const alleUsers = Object.values(_usersMap || {}).filter(Boolean);
+            const actiefTeam = alleUsers.filter(u => u.status === 'approved').length;
+            const wachtendTeam = alleUsers.filter(u => u.status === 'pending').length;
+            const liederenAantal = global.liederenDatabase
+                ? Object.keys(global.liederenDatabase).filter(k => !k.startsWith('__')).length
+                : 0;
+
+            const snap = await _db.collection('liturgieen').limit(250).get();
+            let archiefAantal = 0;
+            let domineeAantal = 0;
+            const perGemeente = {};
+
+            snap.forEach(doc => {
+                if (doc.id.startsWith('__')) return;
+                const d = doc.data() || {};
+                if (d.bron === 'systeem_log' || d.bron === 'systeem_users') return;
+                if (d.bron === 'dominee') {
+                    domineeAantal++;
+                } else {
+                    archiefAantal++;
+                }
+                const gem = (d.gemeente || 'Onbekende gemeente').trim();
+                perGemeente[gem] = (perGemeente[gem] || 0) + 1;
+            });
+
+            const gemeenteRijen = Object.entries(perGemeente)
+                .sort((a, b) => b[1] - a[1])
+                .map(([gem, cnt]) => `
+                    <div class="flex items-center justify-between py-2 border-b border-gray-100 dark:border-white/10 last:border-0 text-xs">
+                        <span class="font-medium text-[#1D1D1F] dark:text-gray-200 truncate">⛪ ${esc(gem)}</span>
+                        <span class="font-bold text-[#007AFF] bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 rounded-full text-[11px]">${cnt}</span>
+                    </div>
+                `).join('');
+
+            container.innerHTML = `
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40">
+                        <div class="text-[11px] font-semibold text-blue-700 dark:text-blue-300">👥 Teamleden</div>
+                        <div class="text-2xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${actiefTeam}</div>
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400">${wachtendTeam > 0 ? `${wachtendTeam} wachtend op goedkeuring` : 'Alle aanvragen verwerkt'}</div>
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40">
+                        <div class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">🎵 Liederenbibliotheek</div>
+                        <div class="text-2xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${liederenAantal}</div>
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Opgeslagen psalmen &amp; liederen</div>
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/40">
+                        <div class="text-[11px] font-semibold text-purple-700 dark:text-purple-300">📂 Diensten in archief</div>
+                        <div class="text-2xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${archiefAantal}</div>
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Opgeslagen kerkdiensten</div>
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/40">
+                        <div class="text-[11px] font-semibold text-amber-700 dark:text-amber-300">📖 Dominee-inzendingen</div>
+                        <div class="text-2xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${domineeAantal}</div>
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Via dominee-portaal ontvangen</div>
+                    </div>
+                </div>
+                <div class="mt-3 p-3.5 rounded-2xl bg-white dark:bg-[#2C2C2E] border border-gray-200/70 dark:border-white/10">
+                    <h4 class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Activiteit per gemeente (${Object.keys(perGemeente).length})</h4>
+                    ${gemeenteRijen || '<p class="text-xs text-gray-400">Nog geen diensten gevonden.</p>'}
+                </div>
+            `;
+        } catch (e) {
+            container.innerHTML = '<p class="text-xs text-red-500 text-center py-6">Kon statistieken niet laden.</p>';
+        }
+    }
+
+    function openAccountMenu() {
+        if (!_actiefProfiel) return;
+        const modal = document.getElementById('accountMenuModal');
+        if (!modal) return;
+        const naamEl = document.getElementById('accountMenuNaam');
+        const emailEl = document.getElementById('accountMenuEmail');
+        const rolEl = document.getElementById('accountMenuRol');
+        const avatarEl = document.getElementById('accountMenuAvatar');
+        const adminBtn = document.getElementById('accountMenuAdminBtn');
+
+        if (naamEl) naamEl.textContent = _actiefProfiel.displayName || 'Gebruiker';
+        if (emailEl) emailEl.textContent = _actiefProfiel.email || '';
+        if (rolEl) rolEl.textContent = _actiefProfiel.role === 'admin' ? '👑 Beheerder' : '🎛️ Beamerteam';
+        if (avatarEl) {
+            if (_actiefProfiel.photoURL) {
+                avatarEl.src = _actiefProfiel.photoURL;
+                avatarEl.classList.remove('hidden');
+            } else {
+                avatarEl.classList.add('hidden');
+            }
+        }
+        if (adminBtn) {
+            adminBtn.classList.toggle('hidden', !isHuidigeGebruikerAdmin());
+        }
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function sluitAccountMenu() {
+        const modal = document.getElementById('accountMenuModal');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+
+    function init(authInstance, dbInstance) {
+        _auth = authInstance;
+        _db = dbInstance;
+
+        // 1. Publieke modus (?meelees=... of ?obs=...): 100% open zonder login-scherm!
+        if (isPubliekeModus()) {
+            toonGateStatus('hidden');
+            return _auth.signInAnonymously()
+                .then(() => {
+                    if (typeof global.registreerBezoek === 'function') global.registreerBezoek();
+                    return true;
+                })
+                .catch((e) => {
+                    console.warn('Anonieme meelees-auth overgeslagen:', e && e.code);
+                    return false;
+                });
+        }
+
+        // 2. Beamer-app: Google-account met permanente lokale sessie + rol-gate
+        toonGateStatus('loading');
+        _auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+        _auth.getRedirectResult().catch((err) => {
+            if (err && err.code) {
+                toonGateStatus('login', { error: 'Inloggen via Google mislukt (' + err.code + ').' });
+            }
+        });
+
+        return new Promise((resolve) => {
+            _auth.onAuthStateChanged((user) => {
+                if (!user || user.isAnonymous) {
+                    if (_usersUnsub) {
+                        try { _usersUnsub(); } catch (e) {}
+                        _usersUnsub = null;
+                    }
+                    _actiefProfiel = null;
+                    global._actieveAccount = null;
+                    werkAccountHeaderUIBij();
+                    toonGateStatus('login');
+                    return;
+                }
+                startUsersListener(user, resolve);
+            });
+        });
+    }
+
+    global.AuthAdmin = {
+        init,
+        isPubliekeModus,
+        logInMetGoogle,
+        logUitAccount,
+        isAdmin: isHuidigeGebruikerAdmin,
+        getActiefProfiel: () => _actiefProfiel,
+        openAdminDashboard,
+        sluitAdminDashboard,
+        wisselAdminTab,
+        laadAdminLogboekTab,
+        laadAdminStatistiekenTab,
+        openAccountMenu,
+        sluitAccountMenu,
+        goedkeuren: (uid, role) => wijzigGebruikerStatusOfRol(uid, { status: 'approved', role: role || 'beamer' }, '✓ Teamlid goedgekeurd!'),
+        zetRol: (uid, role) => wijzigGebruikerStatusOfRol(uid, { role }, role === 'admin' ? '👑 Rol gewijzigd naar Beheerder' : 'Rol gewijzigd naar Beamerteam'),
+        intrekken: (uid) => wijzigGebruikerStatusOfRol(uid, { status: 'revoked' }, 'Toegang ingetrokken.')
+    };
+})(window);
