@@ -579,5 +579,13 @@ test('Google-account login, wachtscherm, rollen en Beheerder-dashboard (Meelees-
     assert.ok(authJs.includes('telActieveAdmins(_usersMap) <= 1'), 'Beveiliging tegen verwijderen laatste beheerder ontbreekt');
 });
 
+test('Vertrouwde kerk-apparaten (Device ID) in login-scherm en Beheerder-dashboard', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const authJs = fs.readFileSync(path.join(ROOT, 'js', 'auth-admin.js'), 'utf8');
+    assert.ok(html.includes('id="authGateDeviceIdCode"') && html.includes('id="adminTabBtn_apparaten"'), 'Apparaat-ID op inlogscherm en Apparaten-tabblad in dashboard ontbreken');
+    assert.ok(authJs.includes('function getOfMaakApparaatId()') && authJs.includes('startVertrouwdApparaatListener'), 'Device ID generator en live vertrouwde-apparaten listener ontbreken');
+    assert.ok(authJs.includes('voegVertrouwdApparaatToe') && authJs.includes('verwijderVertrouwdApparaat'), 'Beheerfuncties voor vertrouwde apparaten ontbreken');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

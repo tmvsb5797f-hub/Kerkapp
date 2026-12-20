@@ -5,13 +5,51 @@
     'use strict';
 
     const USERS_DOC_PATH = 'liturgieen/__app_users__';
+    const DEVICE_ID_STORAGE_KEY = 'kerkapp_device_uid';
     let _auth = null;
     let _db = null;
     let _usersUnsub = null;
+    let _deviceWatchUnsub = null;
     let _usersMap = {};
+    let _trustedDevicesMap = {};
     let _actiefProfiel = null;
     let _actieveAdminTab = 'team';
     let _laatsteLoginTouchUid = null;
+    let _laatsteDeviceTouchId = null;
+
+    function genereerApparaatCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        const rnd = (n) => {
+            let out = '';
+            if (global.crypto && global.crypto.getRandomValues) {
+                const buf = new Uint8Array(n);
+                global.crypto.getRandomValues(buf);
+                for (let i = 0; i < n; i++) out += chars[buf[i] % chars.length];
+            } else {
+                for (let i = 0; i < n; i++) out += chars[Math.floor(Math.random() * chars.length)];
+            }
+            return out;
+        };
+        return `KERK-${rnd(4)}-${rnd(4)}`;
+    }
+
+    function getOfMaakApparaatId() {
+        let id = '';
+        try {
+            id = (localStorage.getItem(DEVICE_ID_STORAGE_KEY) || '').trim().toUpperCase();
+            if (!/^KERK-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(id)) {
+                id = genereerApparaatCode();
+                localStorage.setItem(DEVICE_ID_STORAGE_KEY, id);
+            }
+        } catch (e) {
+            id = id || genereerApparaatCode();
+        }
+        return id;
+    }
+
+    function normaliseerApparaatId(raw) {
+        return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9\-]/g, '');
+    }
 
     function isPubliekeModus() {
         try {
@@ -83,7 +121,11 @@
         });
 
         if (mode === 'loading' && loadingBox) loadingBox.classList.remove('hidden');
-        if (mode === 'login' && loginBox) loginBox.classList.remove('hidden');
+        if (mode === 'login' && loginBox) {
+            loginBox.classList.remove('hidden');
+            const devCodeEl = document.getElementById('authGateDeviceIdCode');
+            if (devCodeEl) devCodeEl.textContent = getOfMaakApparaatId();
+        }
         if (mode === 'pending' && waitBox) {
             waitBox.classList.remove('hidden');
             const nameEl = document.getElementById('authWaitUserName');
@@ -149,7 +191,11 @@
         });
 
         const deskName = document.getElementById('accountPillNameDesktop');
-        if (deskName) deskName.textContent = voornaam;
+        if (deskName) {
+            deskName.textContent = profiel && profiel.isTrustedDevice
+                ? ('🖥️ ' + (profiel.displayName || 'Kerk-pc'))
+                : voornaam;
+        }
         ['accountPillAvatarDesktop', 'accountPillAvatarMobile'].forEach(id => {
             const img = document.getElementById(id);
             if (!img) return;
@@ -160,6 +206,11 @@
                 img.classList.add('hidden');
             }
         });
+        const mobIcon = document.getElementById('accountPillFallbackMobile');
+        if (mobIcon) {
+            mobIcon.classList.toggle('hidden', Boolean(profiel && profiel.photoURL));
+            mobIcon.textContent = profiel && profiel.isTrustedDevice ? '🖥️' : '👤';
+        }
 
         // Synchroniseer accountnaam naar bibliotheek-logboek
         if (profiel && profiel.displayName) {
@@ -238,7 +289,9 @@
         _usersUnsub = getUsersDocRef().onSnapshot(async (snap) => {
             const data = snap.exists ? (snap.data() || {}) : {};
             const users = (data.users && typeof data.users === 'object') ? data.users : {};
+            const devices = (data.trustedDevices && typeof data.trustedDevices === 'object') ? data.trustedDevices : {};
             _usersMap = users;
+            _trustedDevicesMap = devices;
 
             try {
                 const profiel = await registreerOfUpdateGebruiker(user, users);
@@ -259,10 +312,11 @@
                     toonGateStatus('pending', profiel);
                 }
 
-                // Als Beheerder-dashboard openstaat, ververs de lijst live
+                // Als Beheerder-dashboard openstaat, ververs de actieve tab live
                 const dash = document.getElementById('adminDashboardModal');
-                if (dash && !dash.classList.contains('hidden') && _actieveAdminTab === 'team') {
-                    renderAdminTeamTab();
+                if (dash && !dash.classList.contains('hidden')) {
+                    if (_actieveAdminTab === 'team') renderAdminTeamTab();
+                    else if (_actieveAdminTab === 'apparaten') renderAdminApparatenTab();
                 }
             } catch (e) {
                 console.error('Fout bij controleren accountstatus:', e);
@@ -275,6 +329,61 @@
             toonGateStatus('login', {
                 error: 'Geen verbinding met accountbeheer (' + (err.code || err.message) + ').'
             });
+        });
+    }
+
+    function startVertrouwdApparaatListener(onReadyResolve) {
+        if (_deviceWatchUnsub) {
+            try { _deviceWatchUnsub(); } catch (e) {}
+            _deviceWatchUnsub = null;
+        }
+        const mijnId = getOfMaakApparaatId();
+        let opgelost = false;
+        const resolveEenmalig = (val) => {
+            if (!opgelost && typeof onReadyResolve === 'function') {
+                opgelost = true;
+                onReadyResolve(val);
+            }
+        };
+
+        _deviceWatchUnsub = getUsersDocRef().onSnapshot((snap) => {
+            const data = snap.exists ? (snap.data() || {}) : {};
+            const devices = (data.trustedDevices && typeof data.trustedDevices === 'object') ? data.trustedDevices : {};
+            _trustedDevicesMap = devices;
+            const gevonden = devices[mijnId];
+
+            if (gevonden && gevonden.actief !== false) {
+                const profiel = {
+                    uid: 'device:' + mijnId,
+                    email: mijnId,
+                    displayName: gevonden.label || 'Kerk-computer',
+                    photoURL: '',
+                    role: 'beamer',
+                    status: 'approved',
+                    isTrustedDevice: true
+                };
+                _actiefProfiel = profiel;
+                global._actieveAccount = profiel;
+                toonGateStatus('hidden');
+                werkAccountHeaderUIBij();
+                if (_laatsteDeviceTouchId !== mijnId) {
+                    _laatsteDeviceTouchId = mijnId;
+                    getUsersDocRef().set({
+                        trustedDevices: {
+                            [mijnId]: { ...gevonden, lastSeenAt: Date.now() }
+                        }
+                    }, { merge: true }).catch(() => {});
+                }
+                if (typeof global.registreerBezoek === 'function') global.registreerBezoek();
+                resolveEenmalig(true);
+            } else {
+                _actiefProfiel = null;
+                global._actieveAccount = null;
+                werkAccountHeaderUIBij();
+                toonGateStatus('login');
+            }
+        }, () => {
+            toonGateStatus('login');
         });
     }
 
@@ -379,21 +488,166 @@
 
     function wisselAdminTab(tab) {
         _actieveAdminTab = tab;
-        ['team', 'logboek', 'statistieken'].forEach(t => {
+        ['team', 'apparaten', 'logboek', 'statistieken'].forEach(t => {
             const btn = document.getElementById('adminTabBtn_' + t);
             const panel = document.getElementById('adminTabPanel_' + t);
             const actief = t === tab;
             if (btn) {
                 btn.className = actief
-                    ? 'flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-white dark:bg-[#2C2C2E] text-[#007AFF] shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5'
-                    : 'flex-1 py-2 px-3 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-[#1D1D1F] dark:hover:text-white transition-all cursor-pointer flex items-center justify-center gap-1.5';
+                    ? 'flex-1 py-2 px-2.5 rounded-xl text-xs font-bold bg-white dark:bg-[#2C2C2E] text-[#007AFF] shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap'
+                    : 'flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-[#1D1D1F] dark:hover:text-white transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap';
             }
             if (panel) panel.classList.toggle('hidden', !actief);
         });
 
         if (tab === 'team') renderAdminTeamTab();
+        else if (tab === 'apparaten') renderAdminApparatenTab();
         else if (tab === 'logboek') laadAdminLogboekTab();
         else if (tab === 'statistieken') laadAdminStatistiekenTab();
+    }
+
+    async function voegVertrouwdApparaatToe(deviceIdRaw, labelRaw) {
+        if (!isHuidigeGebruikerAdmin()) return;
+        const id = normaliseerApparaatId(deviceIdRaw);
+        const label = String(labelRaw || '').trim() || 'Kerk-computer';
+        if (!/^KERK-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(id)) {
+            if (typeof global.toonToast === 'function') {
+                global.toonToast('Ongeldige Apparaat-ID (gebruik het formaat KERK-XXXX-XXXX).', 'warning');
+            }
+            return;
+        }
+        const entry = {
+            id,
+            label,
+            actief: true,
+            addedBy: _actiefProfiel.displayName || _actiefProfiel.email || 'Beheerder',
+            addedAt: Date.now(),
+            lastSeenAt: null
+        };
+        try {
+            await getUsersDocRef().set({
+                bron: 'systeem_users',
+                trustedDevices: { [id]: entry },
+                bijgewerktOp: Date.now()
+            }, { merge: true });
+            _trustedDevicesMap[id] = entry;
+            renderAdminApparatenTab();
+            if (typeof global.toonToast === 'function') {
+                global.toonToast(`🖥️ '${label}' (${id}) vertrouwd als kerk-apparaat!`, 'success');
+            }
+        } catch (e) {
+            if (typeof global.toonToast === 'function') {
+                global.toonToast('Opslaan mislukt: ' + (e.message || e), 'error');
+            }
+        }
+    }
+
+    async function verwijderVertrouwdApparaat(deviceId) {
+        if (!isHuidigeGebruikerAdmin() || !deviceId) return;
+        try {
+            await getUsersDocRef().set({
+                trustedDevices: { [deviceId]: firebase.firestore.FieldValue.delete() },
+                bijgewerktOp: Date.now()
+            }, { merge: true });
+            delete _trustedDevicesMap[deviceId];
+            renderAdminApparatenTab();
+            if (typeof global.toonToast === 'function') {
+                global.toonToast(`Apparaat ${deviceId} ingetrokken.`, 'info');
+            }
+        } catch (e) {
+            if (typeof global.toonToast === 'function') {
+                global.toonToast('Kon apparaat niet verwijderen: ' + (e.message || e), 'error');
+            }
+        }
+    }
+
+    function vertrouwHuidigApparaat() {
+        const mijnId = getOfMaakApparaatId();
+        const inp = document.getElementById('adminDitApparaatLabel');
+        const label = (inp && inp.value.trim()) || 'Beamerlaptop Kerk';
+        voegVertrouwdApparaatToe(mijnId, label);
+    }
+
+    function voegApparaatViaFormulierToe() {
+        const idInp = document.getElementById('adminNieuwApparaatId');
+        const lblInp = document.getElementById('adminNieuwApparaatLabel');
+        const id = idInp ? idInp.value : '';
+        const lbl = lblInp ? lblInp.value : '';
+        voegVertrouwdApparaatToe(id, lbl).then(() => {
+            if (idInp) idInp.value = '';
+            if (lblInp) lblInp.value = '';
+        });
+    }
+
+    function kopieerApparaatId() {
+        const id = getOfMaakApparaatId();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(id).then(() => {
+                if (typeof global.toonToast === 'function') global.toonToast(`Apparaat-ID ${id} gekopieerd!`, 'success');
+            }).catch(() => {});
+        }
+    }
+
+    function renderAdminApparatenTab() {
+        const container = document.getElementById('adminApparatenLijst');
+        if (!container) return;
+        const mijnId = getOfMaakApparaatId();
+        const lijst = Object.values(_trustedDevicesMap || {}).filter(d => d && d.actief !== false)
+            .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+        const ditApparaatIsVertrouwd = Boolean(_trustedDevicesMap[mijnId] && _trustedDevicesMap[mijnId].actief !== false);
+
+        let html = `
+            <div class="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-800/40 space-y-2.5">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                        <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">🖥️ Dit apparaat</div>
+                        <div class="text-[11px] text-gray-500 dark:text-gray-400">Apparaat-ID: <code class="font-mono font-bold text-[#007AFF]">${esc(mijnId)}</code></div>
+                    </div>
+                    ${ditApparaatIsVertrouwd
+                        ? `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">✓ Al vertrouwd</span>`
+                        : ''
+                    }
+                </div>
+                ${!ditApparaatIsVertrouwd ? `
+                <div class="flex items-center gap-2">
+                    <input id="adminDitApparaatLabel" type="text" placeholder="Naam (bijv. Beamerlaptop Bethelkerk)" class="flex-1 bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#007AFF]"/>
+                    <button type="button" onclick="window.AuthAdmin.vertrouwHuidigApparaat()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#007AFF] hover:bg-blue-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer shrink-0">+ Vertrouwen</button>
+                </div>` : ''}
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-gray-50 dark:bg-white/5 border border-gray-200/70 dark:border-white/10 space-y-2">
+                <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">➕ Kerk-computer op afstand toevoegen</div>
+                <p class="text-[11px] text-gray-500 dark:text-gray-400">Vraag het Apparaat-ID onderaan het inlogscherm van de kerk-pc op en plak het hier:</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input id="adminNieuwApparaatId" type="text" placeholder="KERK-XXXX-XXXX" class="bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs font-mono uppercase outline-none focus:border-[#007AFF]"/>
+                    <input id="adminNieuwApparaatLabel" type="text" placeholder="Naam (bijv. iPad Regie)" class="bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#007AFF]"/>
+                </div>
+                <button type="button" onclick="window.AuthAdmin.voegApparaatViaFormulierToe()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[#34C759] hover:bg-green-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer">✓ Toevoegen aan vertrouwde lijst</button>
+            </div>
+
+            <div class="space-y-2 pt-1">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">✅ Vertrouwde kerk-apparaten (${lijst.length})</h4>`;
+
+        if (lijst.length === 0) {
+            html += `<p class="text-xs text-gray-400 bg-gray-50 dark:bg-white/5 rounded-xl px-3.5 py-3 border border-gray-100 dark:border-white/10">Nog geen vertrouwde kerk-apparaten ingesteld.</p>`;
+        } else {
+            lijst.forEach(d => {
+                const isDit = d.id === mijnId;
+                html += `
+                <div class="p-3 rounded-2xl bg-white dark:bg-[#2C2C2E] border border-gray-200/70 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs font-bold text-[#1D1D1F] dark:text-white">🖥️ ${esc(d.label || 'Kerk-computer')}</span>
+                            ${isDit ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-blue-100 text-[#007AFF]">Dit apparaat</span>' : ''}
+                        </div>
+                        <div class="text-[11px] text-gray-500 dark:text-gray-400 font-mono">${esc(d.id)} · door ${esc(d.addedBy || 'Beheerder')}${d.lastSeenAt ? ' · laatst: ' + esc(formatDatumTijd(d.lastSeenAt)) : ''}</div>
+                    </div>
+                    <button type="button" onclick="window.AuthAdmin.verwijderVertrouwdApparaat('${esc(d.id)}')" class="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 cursor-pointer shrink-0">Intrekken</button>
+                </div>`;
+            });
+        }
+        html += `</div>`;
+        container.innerHTML = html;
     }
 
     async function wijzigGebruikerStatusOfRol(uid, updates, toastTekst) {
@@ -668,7 +922,15 @@
 
         if (naamEl) naamEl.textContent = _actiefProfiel.displayName || 'Gebruiker';
         if (emailEl) emailEl.textContent = _actiefProfiel.email || '';
-        if (rolEl) rolEl.textContent = _actiefProfiel.role === 'admin' ? '👑 Beheerder' : '🎛️ Beamerteam';
+        if (rolEl) {
+            rolEl.textContent = _actiefProfiel.isTrustedDevice
+                ? '🖥️ Vertrouwd kerk-apparaat (Beamerteam)'
+                : (_actiefProfiel.role === 'admin' ? '👑 Beheerder' : '🎛️ Beamerteam');
+        }
+        const googleSwitchBtn = document.getElementById('accountMenuGoogleLoginBtn');
+        const logoutBtn = document.getElementById('accountMenuLogoutBtn');
+        if (googleSwitchBtn) googleSwitchBtn.classList.toggle('hidden', !_actiefProfiel.isTrustedDevice);
+        if (logoutBtn) logoutBtn.classList.toggle('hidden', Boolean(_actiefProfiel.isTrustedDevice));
         if (avatarEl) {
             if (_actiefProfiel.photoURL) {
                 avatarEl.src = _actiefProfiel.photoURL;
@@ -720,17 +982,23 @@
 
         return new Promise((resolve) => {
             _auth.onAuthStateChanged((user) => {
-                if (!user || user.isAnonymous) {
-                    if (_usersUnsub) {
-                        try { _usersUnsub(); } catch (e) {}
-                        _usersUnsub = null;
-                    }
-                    _actiefProfiel = null;
-                    global._actieveAccount = null;
-                    werkAccountHeaderUIBij();
-                    toonGateStatus('login');
+                if (!user) {
+                    if (_usersUnsub) { try { _usersUnsub(); } catch (e) {} _usersUnsub = null; }
+                    // Log stil anoniem in om te controleren of dit apparaat op de vertrouwde kerk-lijst staat
+                    _auth.signInAnonymously().catch(() => {
+                        _actiefProfiel = null;
+                        global._actieveAccount = null;
+                        werkAccountHeaderUIBij();
+                        toonGateStatus('login');
+                    });
                     return;
                 }
+                if (user.isAnonymous) {
+                    if (_usersUnsub) { try { _usersUnsub(); } catch (e) {} _usersUnsub = null; }
+                    startVertrouwdApparaatListener(resolve);
+                    return;
+                }
+                if (_deviceWatchUnsub) { try { _deviceWatchUnsub(); } catch (e) {} _deviceWatchUnsub = null; }
                 startUsersListener(user, resolve);
             });
         });
@@ -739,6 +1007,8 @@
     global.AuthAdmin = {
         init,
         isPubliekeModus,
+        getApparaatId: getOfMaakApparaatId,
+        kopieerApparaatId,
         logInMetGoogle,
         logUitAccount,
         isAdmin: isHuidigeGebruikerAdmin,
@@ -748,6 +1018,11 @@
         wisselAdminTab,
         laadAdminLogboekTab,
         laadAdminStatistiekenTab,
+        renderAdminApparatenTab,
+        vertrouwHuidigApparaat,
+        voegApparaatViaFormulierToe,
+        voegVertrouwdApparaatToe,
+        verwijderVertrouwdApparaat,
         openAccountMenu,
         sluitAccountMenu,
         goedkeuren: (uid, role) => wijzigGebruikerStatusOfRol(uid, { status: 'approved', role: role || 'beamer' }, '✓ Teamlid goedgekeurd!'),
