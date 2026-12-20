@@ -587,5 +587,13 @@ test('Vertrouwde kerk-apparaten (Device ID) in login-scherm en Beheerder-dashboa
     assert.ok(authJs.includes('voegVertrouwdApparaatToe') && authJs.includes('verwijderVertrouwdApparaat'), 'Beheerfuncties voor vertrouwde apparaten ontbreken');
 });
 
+test('Audit-fixes: offline auth-cache, lied-match met ondertitel " - ..." en popup-herstel', () => {
+    const authJs = fs.readFileSync(path.join(ROOT, 'js', 'auth-admin.js'), 'utf8');
+    assert.ok(authJs.includes("const AUTH_CACHE_KEY = 'kerkapp_auth_cache';") && authJs.includes('function leesAuthCache()'), 'Offline auth-cache voor zondagochtend ontbreekt');
+    assert.ok(authJs.includes('const wasAlInApp = Boolean(_actiefProfiel && _actiefProfiel.status === \'approved\');'), 'Popup-herstel voor vertrouwde kerk-pc ontbreekt');
+    const res = liederenEngine.zoekLiedInDatabase('Psalm 130', { 'Psalm 130 - Uit diepten van ellenden': '1.\nUit diepten\n\n2.\nZo Gij' });
+    assert.strictEqual(res.inCloud, true, 'zoekLiedInDatabase moet ook matchen op liederen met ondertitel " - ..."');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

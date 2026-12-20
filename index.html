@@ -4131,6 +4131,7 @@
                 return false;
             });
 
+    window.registreerBezoek = registreerBezoek;
     async function registreerBezoek() {
         try {
             const ref = db.collection("stats").doc("bezoeken");

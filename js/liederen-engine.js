@@ -238,7 +238,8 @@
                 tekst = db[zoekTerm];
             } else {
                 const lowerTerm = zoekTerm.toLowerCase();
-                const ciKey = alleKeys.find(k => k.toLowerCase() === lowerTerm);
+                const ciKey = alleKeys.find(k => k.toLowerCase() === lowerTerm)
+                    || alleKeys.find(k => k.split(/\s+[-–—]\s+/)[0].trim().toLowerCase() === lowerTerm);
                 if (ciKey && db[ciKey]) {
                     tekst = db[ciKey];
                     gevondenKey = ciKey;

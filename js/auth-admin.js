@@ -6,7 +6,29 @@
 
     const USERS_DOC_PATH = 'liturgieen/__app_users__';
     const DEVICE_ID_STORAGE_KEY = 'kerkapp_device_uid';
+    const AUTH_CACHE_KEY = 'kerkapp_auth_cache';
     let _auth = null;
+
+    function bewaarAuthCache(profiel) {
+        try {
+            if (profiel && profiel.status === 'approved') {
+                localStorage.setItem(AUTH_CACHE_KEY, JSON.stringify({ ...profiel, cachedAt: Date.now() }));
+            } else {
+                localStorage.removeItem(AUTH_CACHE_KEY);
+            }
+        } catch (e) {}
+    }
+
+    function leesAuthCache() {
+        try {
+            const raw = localStorage.getItem(AUTH_CACHE_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return (parsed && parsed.status === 'approved') ? parsed : null;
+        } catch (e) {
+            return null;
+        }
+    }
     let _db = null;
     let _usersUnsub = null;
     let _deviceWatchUnsub = null;
@@ -300,14 +322,17 @@
                 global._actieveAccount = profiel;
 
                 if (profiel.status === 'approved') {
+                    bewaarAuthCache(profiel);
                     toonGateStatus('hidden');
                     werkAccountHeaderUIBij();
                     if (typeof global.registreerBezoek === 'function') global.registreerBezoek();
                     resolveEenmalig(true);
                 } else if (profiel.status === 'revoked') {
+                    bewaarAuthCache(null);
                     werkAccountHeaderUIBij();
                     toonGateStatus('revoked', profiel);
                 } else {
+                    bewaarAuthCache(null);
                     werkAccountHeaderUIBij();
                     toonGateStatus('pending', profiel);
                 }
@@ -364,6 +389,7 @@
                 };
                 _actiefProfiel = profiel;
                 global._actieveAccount = profiel;
+                bewaarAuthCache(profiel);
                 toonGateStatus('hidden');
                 werkAccountHeaderUIBij();
                 if (_laatsteDeviceTouchId !== mijnId) {
@@ -377,25 +403,37 @@
                 if (typeof global.registreerBezoek === 'function') global.registreerBezoek();
                 resolveEenmalig(true);
             } else {
+                bewaarAuthCache(null);
                 _actiefProfiel = null;
                 global._actieveAccount = null;
                 werkAccountHeaderUIBij();
                 toonGateStatus('login');
             }
         }, () => {
-            toonGateStatus('login');
+            // Offline fallback: als dit apparaat eerder als vertrouwd gecached is, houd de app gewoon open
+            const gecached = leesAuthCache();
+            if (gecached && gecached.isTrustedDevice && gecached.uid === ('device:' + mijnId)) {
+                _actiefProfiel = gecached;
+                global._actieveAccount = gecached;
+                toonGateStatus('hidden');
+                werkAccountHeaderUIBij();
+                resolveEenmalig(true);
+            } else {
+                toonGateStatus('login');
+            }
         });
     }
 
     async function logInMetGoogle() {
         if (!_auth) return;
+        const wasAlInApp = Boolean(_actiefProfiel && _actiefProfiel.status === 'approved');
         const btn = document.getElementById('authGoogleLoginBtn');
         const origHtml = btn ? btn.innerHTML : '';
         if (btn) {
             btn.disabled = true;
             btn.innerHTML = '<span>⏳</span><span>Bezig met inloggen...</span>';
         }
-        toonGateStatus('login', { error: '' });
+        if (!wasAlInApp) toonGateStatus('login', { error: '' });
 
         try {
             await _auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
@@ -429,7 +467,11 @@
             } else if (code === 'auth/unauthorized-domain') {
                 melding = 'Dit domein staat nog niet bij Authorized domains in Firebase Console (' + global.location.hostname + ').';
             }
-            toonGateStatus('login', { error: melding });
+            if (wasAlInApp) {
+                if (typeof global.toonToast === 'function') global.toonToast(melding, 'info');
+            } else {
+                toonGateStatus('login', { error: melding });
+            }
         } finally {
             if (btn) {
                 btn.disabled = false;
@@ -445,6 +487,7 @@
                 _usersUnsub();
                 _usersUnsub = null;
             }
+            bewaarAuthCache(null);
             _actiefProfiel = null;
             global._actieveAccount = null;
             _laatsteLoginTouchUid = null;
@@ -971,8 +1014,19 @@
                 });
         }
 
-        // 2. Beamer-app: Google-account met permanente lokale sessie + rol-gate
-        toonGateStatus('loading');
+        // 2. Beamer-app: Google-account met permanente lokale sessie + rol-gate + offline-zekerheid
+        const mijnApparaatId = getOfMaakApparaatId();
+        const gecachedProfiel = leesAuthCache();
+        if (gecachedProfiel) {
+            // Direct openen vanuit lokale cache zodat offline op zondagochtend nooit blokkeert;
+            // zodra internet terug is verifieert onSnapshot live op intrekkingen.
+            _actiefProfiel = gecachedProfiel;
+            global._actieveAccount = gecachedProfiel;
+            toonGateStatus('hidden');
+            werkAccountHeaderUIBij();
+        } else {
+            toonGateStatus('loading');
+        }
         _auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
         _auth.getRedirectResult().catch((err) => {
             if (err && err.code) {
@@ -981,11 +1035,21 @@
         });
 
         return new Promise((resolve) => {
+            if (gecachedProfiel) resolve(true);
             _auth.onAuthStateChanged((user) => {
                 if (!user) {
                     if (_usersUnsub) { try { _usersUnsub(); } catch (e) {} _usersUnsub = null; }
                     // Log stil anoniem in om te controleren of dit apparaat op de vertrouwde kerk-lijst staat
                     _auth.signInAnonymously().catch(() => {
+                        const c = leesAuthCache();
+                        if (c && c.isTrustedDevice && c.uid === ('device:' + mijnApparaatId)) {
+                            _actiefProfiel = c;
+                            global._actieveAccount = c;
+                            toonGateStatus('hidden');
+                            werkAccountHeaderUIBij();
+                            resolve(true);
+                            return;
+                        }
                         _actiefProfiel = null;
                         global._actieveAccount = null;
                         werkAccountHeaderUIBij();
