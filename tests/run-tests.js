@@ -560,5 +560,13 @@ test('Audit-fixes: vertaal-dia toggle, archief-zanglijst, gemeente-wissel en Wel
     assert.strictEqual(html.includes('document.getElementById(\'linesSelect\')?.value || "vers"'), false, 'Ongebruikte splitMethod fallback "vers" moet verwijderd zijn');
 });
 
+test('UX-verbeteringen: Reset tekstvak knop, live Dia 0, Vertaling-dia preview-kaartje en 2-koloms welkomstdia', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes('id="slideResetBoxBtn"') && html.includes('window.resetHuidigeDiaTekstvak = function()'), 'Reset tekstvak knop en functie ontbreken');
+    assert.ok(html.includes('window.selecteerVertalingDiaPreview = function()') && html.includes('Dia 0b'), 'Live Vertaling-dia preview-kaartje ontbreekt');
+    assert.ok(html.includes('const isTweeKoloms = lijst.length >= 8;'), '2-koloms welkomstdia bij 8+ liederen ontbreekt');
+    assert.ok(html.includes('if (liedOpmaak.isTweeKoloms)'), 'PPTX-export moet 2-koloms welkomstdia ondersteunen');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

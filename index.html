@@ -2410,6 +2410,9 @@
                             <button type="button" id="slideEditBoxBtn" onclick="toggleSlideTextBoxActive()" class="px-2 py-1 rounded-md text-[10px] font-semibold text-gray-600 dark:text-gray-300 hover:text-gray-900 transition-all flex items-center gap-1 active:scale-95 cursor-pointer" title="Tekstpositie en afmetingen aanpassen">
                                 <span>📐 Tekstvak</span>
                             </button>
+                            <button type="button" id="slideResetBoxBtn" onclick="resetHuidigeDiaTekstvak()" class="hidden px-2 py-1 rounded-md text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:bg-white dark:hover:bg-white/10 transition-all items-center gap-1 active:scale-95 cursor-pointer" title="Zet tekstvak terug naar standaardpositie">
+                                <span>↺ Reset</span>
+                            </button>
                             <button type="button" id="slideAlignAllBtn" onclick="pasUitlijningToeOpAlles()" class="px-2 py-1 rounded-md text-[10px] font-semibold text-[#007AFF] hover:bg-white dark:hover:bg-white/10 transition-all flex items-center gap-1 active:scale-95 cursor-pointer" title="Pas uitlijning en tekstvak van deze dia toe op alle dia's">
                                 <span>✨ Alles</span>
                             </button>
@@ -16662,13 +16665,35 @@ Antwoord UITSLUITEND in valide JSON:
         window.toonToast(`Uitlijning en tekstvak van deze dia toegepast op ${bijgewerkt} onderdeel${bijgewerkt === 1 ? '' : 'en'}!`, "success");
     };
 
+    window.resetHuidigeDiaTekstvak = function() {
+        if (previewItemIdx < 0 || previewItemIdx >= liturgieVolgorde.length) return;
+        const item = liturgieVolgorde[previewItemIdx];
+        if (!item) return;
+        delete item.tekstX;
+        delete item.tekstY;
+        delete item.tekstW;
+        delete item.tekstH;
+        delete item._kruisOverride;
+        if (item.type === 'QR') delete item.qrSize;
+        bewaarLiturgie();
+        previewSubSlides = berekenSubSlidesVoorItem(item);
+        if (previewSubSlide >= previewSubSlides.length) previewSubSlide = 0;
+        updateSlideAlignKnoppenUI();
+        tekenSlidePreview();
+        if (window.toonToast) {
+            window.toonToast('↺ Tekstvak hersteld naar standaardpositie', 'success');
+        }
+    };
+
     function updateSlideAlignKnoppenUI() {
         const leftBtn = document.getElementById('slideAlignLeftBtn');
         const centerBtn = document.getElementById('slideAlignCenterBtn');
+        const resetBtn = document.getElementById('slideResetBoxBtn');
         if (!leftBtn || !centerBtn) return;
         if (previewItemIdx < 0 || previewItemIdx >= liturgieVolgorde.length) {
             leftBtn.className = 'px-2 py-1 rounded-md text-[11px] font-semibold text-gray-400 transition-all flex items-center gap-1 cursor-not-allowed opacity-50';
             centerBtn.className = 'px-2 py-1 rounded-md text-[11px] font-semibold text-gray-400 transition-all flex items-center gap-1 cursor-not-allowed opacity-50';
+            if (resetBtn) { resetBtn.classList.add('hidden'); resetBtn.classList.remove('flex'); }
             return;
         }
         const item = liturgieVolgorde[previewItemIdx];
@@ -16679,6 +16704,13 @@ Antwoord UITSLUITEND in valide JSON:
         } else {
             centerBtn.className = 'px-2 py-1 rounded-md text-[11px] font-bold bg-white text-[#007AFF] shadow-sm transition-all flex items-center gap-1';
             leftBtn.className = 'px-2 py-1 rounded-md text-[11px] font-semibold text-gray-600 hover:text-gray-900 transition-all flex items-center gap-1';
+        }
+        if (resetBtn) {
+            const heeftAangepastVak = Boolean(
+                item && (item.tekstX !== undefined || item.tekstY !== undefined || item.tekstW !== undefined || item.tekstH !== undefined || item._kruisOverride || (item.type === 'QR' && item.qrSize !== undefined))
+            );
+            resetBtn.classList.toggle('hidden', !heeftAangepastVak);
+            resetBtn.classList.toggle('flex', heeftAangepastVak);
         }
     }
 
@@ -17142,6 +17174,14 @@ Antwoord UITSLUITEND in valide JSON:
         }
     };
 
+    window.selecteerVertalingDiaPreview = function() {
+        window._liveConceptItem = null;
+        renderSlidePreview(-2);
+        if (window.innerWidth < 768 && typeof window.schakelMobieleTab === 'function') {
+            window.schakelMobieleTab('preview', true);
+        }
+    };
+
     window.selecteerSubSlidePreview = function(subIdx) {
         window._liveConceptItem = null;
         if (subIdx >= 0 && subIdx < previewSubSlides.length) {
@@ -17189,16 +17229,14 @@ Antwoord UITSLUITEND in valide JSON:
     window.previewStapItem = function(delta) {
         window._liveConceptItem = null;
         const len = (liturgieVolgorde || []).length;
-        if (len === 0) {
-            renderSlidePreview(-1);
-            return;
-        }
-        // Laat index -1 (Welkomstdia) meedraaien als startpunt voor item 0
-        let cur = (typeof previewItemIdx === 'number') ? previewItemIdx : -1;
-        let nieuwIdx = cur + delta;
-        if (nieuwIdx < -1) nieuwIdx = len - 1;
-        if (nieuwIdx >= len) nieuwIdx = -1;
-        renderSlidePreview(nieuwIdx);
+        const heeftVertaling = typeof vertalingDiaAan === 'function' && vertalingDiaAan();
+        const stappen = [-1];
+        if (heeftVertaling) stappen.push(-2);
+        for (let i = 0; i < len; i++) stappen.push(i);
+        const cur = (typeof previewItemIdx === 'number') ? previewItemIdx : -1;
+        const pos = stappen.indexOf(cur);
+        const nieuwPos = (pos === -1) ? 0 : ((pos + delta + stappen.length) % stappen.length);
+        renderSlidePreview(stappen[nieuwPos]);
     };
 
     window.navigeerSlide = function(dir) {
@@ -17209,8 +17247,15 @@ Antwoord UITSLUITEND in valide JSON:
 
     function berekenWelkomLiedOpmaak(regels, heeftVoorganger, heeftQr, isKruisModus = false) {
         const lijst = Array.isArray(regels) ? regels.filter(Boolean) : [];
-        const charsPerLine = isKruisModus ? 22 : (heeftQr ? 25 : 35);
-        const estLines = lijst.reduce((sum, r) => sum + Math.max(1, Math.ceil(String(r).length / charsPerLine)), 0) || 1;
+        const isTweeKoloms = lijst.length >= 8;
+        const helft = isTweeKoloms ? Math.ceil(lijst.length / 2) : lijst.length;
+        const kolom1 = isTweeKoloms ? lijst.slice(0, helft) : lijst;
+        const kolom2 = isTweeKoloms ? lijst.slice(helft) : [];
+        const charsPerLine = isTweeKoloms ? 14 : (isKruisModus ? 22 : (heeftQr ? 25 : 35));
+        const telRegels = (arr) => arr.reduce((sum, r) => sum + Math.max(1, Math.ceil(String(r).length / charsPerLine)), 0);
+        const estLines = isTweeKoloms
+            ? Math.max(1, telRegels(kolom1), telRegels(kolom2))
+            : (telRegels(lijst) || 1);
         const topPct = heeftVoorganger ? 29.0 : 16.5;
         const maxHeightPct = heeftVoorganger ? 50.0 : 62.0;
         const pptY = heeftVoorganger ? 1.63 : 0.93;
@@ -17218,9 +17263,10 @@ Antwoord UITSLUITEND in valide JSON:
         const lineHeight = estLines > 8 ? 1.28 : (estLines > 6 ? 1.38 : 1.48);
         const maxPx720 = 405 * (maxHeightPct / 100);
         const rawFs = Math.floor((maxPx720 / estLines) / lineHeight);
-        const fontSize = Math.max(11, Math.min(18, rawFs));
+        const maxFs = isTweeKoloms ? 16 : 18;
+        const fontSize = Math.max(11, Math.min(maxFs, rawFs));
         const pptLineSpacing = Math.round(fontSize * lineHeight);
-        return { topPct, maxHeightPct, pptY, pptH, fontSize, lineHeight, pptLineSpacing, estLines };
+        return { topPct, maxHeightPct, pptY, pptH, fontSize, lineHeight, pptLineSpacing, estLines, isTweeKoloms, kolom1, kolom2 };
     }
     window.berekenWelkomLiedOpmaak = berekenWelkomLiedOpmaak;
 
@@ -17319,10 +17365,16 @@ Antwoord UITSLUITEND in valide JSON:
 
         if (liederenRegels.length > 0) {
             const liedFS = Math.max(7, Math.round(liedOpmaak.fontSize * scale));
+            const liedInhoudHtml = liedOpmaak.isTweeKoloms
+                ? `<div class="grid grid-cols-2 gap-x-2 w-full">
+                       <div class="text-white whitespace-pre-line" style="font-size:${liedFS}px;font-family:${font};line-height:${liedOpmaak.lineHeight};">${escapeHtml(liedOpmaak.kolom1.join('\n'))}</div>
+                       <div class="text-white whitespace-pre-line" style="font-size:${liedFS}px;font-family:${font};line-height:${liedOpmaak.lineHeight};">${escapeHtml(liedOpmaak.kolom2.join('\n'))}</div>
+                   </div>`
+                : `<div class="text-white whitespace-pre-line" style="font-size:${liedFS}px;font-family:${font};line-height:${liedOpmaak.lineHeight};">${escapeHtml(liederenRegels.join('\n'))}</div>`;
             html += `
             <div class="absolute flex items-start gap-1.5 select-none pointer-events-none" style="left:${midLeft};top:${liedOpmaak.topPct}%;width:${midWidth};max-height:${liedOpmaak.maxHeightPct}%;">
                 <img src="data:image/svg+xml;base64,${PPT_BASE64_MUZIEK}" style="width:${iconSize}px;height:${iconSize}px;flex-shrink:0;margin-top:2px;" alt="" />
-                <div class="text-white whitespace-pre-line" style="font-size:${liedFS}px;font-family:${font};line-height:${liedOpmaak.lineHeight};">${escapeHtml(liederenRegels.join('\n'))}</div>
+                ${liedInhoudHtml}
             </div>`;
         }
 
@@ -17346,7 +17398,9 @@ Antwoord UITSLUITEND in valide JSON:
         const welkomBtn = document.getElementById('previewWelkomstdiaBtn');
         if (!strip) return;
 
-        const isWelkomActive = (previewItemIdx < 0 || previewItemIdx >= (liturgieVolgorde || []).length) && !window._liveConceptItem;
+        const isVertalingActive = (previewItemIdx === -2) && !window._liveConceptItem;
+        const isWelkomActive = !isVertalingActive && (previewItemIdx < 0 || previewItemIdx >= (liturgieVolgorde || []).length) && !window._liveConceptItem;
+        const toonVertalingKaart = (typeof vertalingDiaAan === 'function') && vertalingDiaAan();
         if (welkomBtn) {
             if (isWelkomActive) {
                 welkomBtn.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all border shadow-xs bg-[#007AFF] text-white border-[#007AFF] active:scale-95 cursor-pointer';
@@ -17368,8 +17422,20 @@ Antwoord UITSLUITEND in valide JSON:
                 <div class="text-[10px] font-semibold text-[#1D1D1F] dark:text-gray-200 truncate">${escapeHtml(datumKort)}</div>
             </button>`;
 
+        // 1b. Live Vertaling-dia (100+ talen) direct naast Welkomstdia als deze aan staat
+        if (toonVertalingKaart) {
+            html += `
+                <button type="button" onclick="window.selecteerVertalingDiaPreview()" class="mini-slide-card flex-shrink-0 w-28 p-2 rounded-xl border text-left cursor-pointer active:scale-95 ${isVertalingActive ? 'bg-blue-50/90 dark:bg-blue-950/60 border-[#007AFF] ring-2 ring-[#007AFF]/30 shadow-xs' : 'bg-white dark:bg-[#1C1C1E] border-gray-200/80 dark:border-white/10 hover:border-gray-300'}">
+                    <div class="flex items-center justify-between gap-1 mb-0.5">
+                        <span class="text-[9px] font-bold uppercase tracking-wider ${isVertalingActive ? 'text-[#007AFF] dark:text-blue-300' : 'text-gray-400'}">🌍 Vertaling</span>
+                        <span class="text-[8px] font-semibold px-1 rounded bg-black/5 dark:bg-white/10 text-gray-500">Dia 0b</span>
+                    </div>
+                    <div class="text-[10px] font-semibold text-[#1D1D1F] dark:text-gray-200 truncate">100+ talen QR</div>
+                </button>`;
+        }
+
         // 2. Als een specifiek liturgie-item actief is met sub-slides: toon alle sub-slides (coupletten/dia's) van dit item
-        if (!isWelkomActive && previewItemIdx >= 0 && previewItemIdx < liturgieVolgorde.length && previewSubSlides.length > 0) {
+        if (!isWelkomActive && !isVertalingActive && previewItemIdx >= 0 && previewItemIdx < liturgieVolgorde.length && previewSubSlides.length > 0) {
             const curItem = liturgieVolgorde[previewItemIdx];
             if (label) {
                 label.textContent = `Dia's van ${curItem.titel || 'dit onderdeel'} (${previewSubSlides.length} ${previewSubSlides.length === 1 ? 'dia' : "dia's"})`;
@@ -17482,7 +17548,9 @@ Antwoord UITSLUITEND in valide JSON:
         if (conceptBadge) conceptBadge.classList.add('hidden');
 
         if (titelEl) {
-            if (previewItemIdx >= 0 && previewItemIdx < liturgieVolgorde.length) {
+            if (previewItemIdx === -2) {
+                titelEl.textContent = '🌍 Live Vertaling-dia (100+ talen)';
+            } else if (previewItemIdx >= 0 && previewItemIdx < liturgieVolgorde.length) {
                 const cur = liturgieVolgorde[previewItemIdx];
                 titelEl.textContent = (cur.type ? cur.type + ': ' : '') + (cur.titel || 'Zonder titel');
             } else {
@@ -17490,7 +17558,9 @@ Antwoord UITSLUITEND in valide JSON:
             }
         }
         if (tellerEl) {
-            if (previewItemIdx >= 0 && previewItemIdx < liturgieVolgorde.length) {
+            if (previewItemIdx === -2) {
+                tellerEl.textContent = 'Direct na de Welkomstdia in PowerPoint (Beamer & Online)';
+            } else if (previewItemIdx >= 0 && previewItemIdx < liturgieVolgorde.length) {
                 tellerEl.textContent = `Item ${previewItemIdx + 1} van ${liturgieVolgorde.length} · Klik op 👋 Welkomstdia voor startdia`;
             } else {
                 tellerEl.textContent = `Startdia · ${(liturgieVolgorde || []).length} onderdelen in dienst`;
@@ -17499,6 +17569,19 @@ Antwoord UITSLUITEND in valide JSON:
 
         const canvasW = canvas.clientWidth || 400;
         const scale = canvasW / 720;
+
+        if (previewItemIdx === -2) {
+            canvas.style.backgroundImage = 'none';
+            canvas.style.backgroundColor = '#000000';
+            preview.innerHTML = `<img src="vertaling-dia.jpg" class="w-full h-full object-contain select-none pointer-events-none" alt="Live vertaling QR-dia (100+ talen)"/>`;
+            fitInd.classList.add('hidden');
+            nav.classList.add('hidden');
+            hint.innerHTML = 'Live Vertaling QR-dia · Aan/uit te zetten via ✏️ Welkomstdia opmaken';
+            hint.classList.remove('hidden');
+            updateSlideAlignKnoppenUI();
+            tekenLiveSlideStrip();
+            return;
+        }
 
         if (previewItemIdx < 0 || previewItemIdx >= liturgieVolgorde.length) {
             tekenWelkomstdiaOpHoofdCanvas(preview, canvas, scale);
@@ -18074,6 +18157,7 @@ Antwoord UITSLUITEND in valide JSON:
                         window.toonToast('⚠️ Let op: dit tekstvak valt nu over het kruis rechts op de dia.', 'warning');
                     }
                     bewaarLiturgie();
+                    updateSlideAlignKnoppenUI();
                     document.removeEventListener('mousemove', beweeg);
                     document.removeEventListener('mouseup', stop);
                     document.removeEventListener('touchmove', beweeg);
@@ -18387,7 +18471,7 @@ Antwoord UITSLUITEND in valide JSON:
             totalBadge.classList.remove('hidden');
         }
 
-        if (previewItemIdx < 0 || previewItemIdx >= liturgieVolgorde.length) {
+        if (previewItemIdx >= liturgieVolgorde.length) {
             previewItemIdx = liturgieVolgorde.length - 1;
         }
 
@@ -19314,14 +19398,20 @@ function updateWelkomstdiaPreview() {
         </div>`;
     }
 
-    // 4. Liederen (schalen automatisch zodat niets wegvalt)
+    // 4. Liederen (schalen automatisch én splitsen in 2 kolommen bij 8+ liederen)
     if (toonLiederen && liederenRegels.length > 0) {
         const liedFS = Math.max(7, Math.round(liedOpmaak.fontSize * scale));
         const iconSize = Math.max(10, Math.round(28.8 * scale));
+        const liedInhoudHtml = liedOpmaak.isTweeKoloms
+            ? `<div class="grid grid-cols-2 gap-x-2 w-full">
+                   <div class="text-white whitespace-pre-line" style="font-size:${liedFS}px;font-family:${font};line-height:${liedOpmaak.lineHeight};">${escapeHtml(liedOpmaak.kolom1.join('\n'))}</div>
+                   <div class="text-white whitespace-pre-line" style="font-size:${liedFS}px;font-family:${font};line-height:${liedOpmaak.lineHeight};">${escapeHtml(liedOpmaak.kolom2.join('\n'))}</div>
+               </div>`
+            : `<div class="text-white whitespace-pre-line" style="font-size:${liedFS}px;font-family:${font};line-height:${liedOpmaak.lineHeight};">${escapeHtml(liederenRegels.join('\n'))}</div>`;
         html += `
         <div class="absolute flex items-start gap-1.5 select-none" style="left:${midLeft};top:${liedOpmaak.topPct}%;width:${midWidth};max-height:${liedOpmaak.maxHeightPct}%;">
             <img src="data:image/svg+xml;base64,${PPT_BASE64_MUZIEK}" style="width:${iconSize}px;height:${iconSize}px;flex-shrink:0;margin-top:2px;" alt="" />
-            <div class="text-white whitespace-pre-line" style="font-size:${liedFS}px;font-family:${font};line-height:${liedOpmaak.lineHeight};">${escapeHtml(liederenRegels.join('\n'))}</div>
+            ${liedInhoudHtml}
         </div>`;
     }
 
@@ -19364,6 +19454,12 @@ window.vertalingDiaAan = vertalingDiaAan;
 
 window.syncWelkomVertalingDiaToggle = function(aan) {
     try { localStorage.setItem('vertalingDiaAan', aan ? '1' : '0'); } catch (e) {}
+    if (!aan && typeof previewItemIdx === 'number' && previewItemIdx === -2) {
+        previewItemIdx = -1;
+    }
+    if (typeof window.tekenSlidePreview === 'function') {
+        window.tekenSlidePreview();
+    }
 };
 
 async function laadLokaleAfbeeldingAlsDataURL(relPad) {
@@ -19644,7 +19740,14 @@ window.bouwPowerPointPresentatie = async function(customOpties = null) {
     if (zangLijst.length > 0) {
         const liedOpmaak = berekenWelkomLiedOpmaak(zangLijst, Boolean(voorganger), heeftQr, true);
         welcomeSlide.addImage({ data: "data:image/svg+xml;base64," + base64Muziek, x: midIconX, y: liedOpmaak.pptY + 0.04, w: 0.4, h: 0.4 });
-        welcomeSlide.addText(zangLijst.join('\n'), { x: midTextX, y: liedOpmaak.pptY, w: midTextW, h: liedOpmaak.pptH, color: "FFFFFF", fontSize: liedOpmaak.fontSize, fontFace: pptFont, align: "left", valign: "top", lineSpacing: liedOpmaak.pptLineSpacing });
+        if (liedOpmaak.isTweeKoloms) {
+            const colGap = 0.12;
+            const colW = (midTextW - colGap) / 2;
+            welcomeSlide.addText(liedOpmaak.kolom1.join('\n'), { x: midTextX, y: liedOpmaak.pptY, w: colW, h: liedOpmaak.pptH, color: "FFFFFF", fontSize: liedOpmaak.fontSize, fontFace: pptFont, align: "left", valign: "top", lineSpacing: liedOpmaak.pptLineSpacing });
+            welcomeSlide.addText(liedOpmaak.kolom2.join('\n'), { x: midTextX + colW + colGap, y: liedOpmaak.pptY, w: colW, h: liedOpmaak.pptH, color: "FFFFFF", fontSize: liedOpmaak.fontSize, fontFace: pptFont, align: "left", valign: "top", lineSpacing: liedOpmaak.pptLineSpacing });
+        } else {
+            welcomeSlide.addText(zangLijst.join('\n'), { x: midTextX, y: liedOpmaak.pptY, w: midTextW, h: liedOpmaak.pptH, color: "FFFFFF", fontSize: liedOpmaak.fontSize, fontFace: pptFont, align: "left", valign: "top", lineSpacing: liedOpmaak.pptLineSpacing });
+        }
     }
 
     const bijbelLijst = (typeof window.getWelkomstdiaBijbelLijst === 'function')
