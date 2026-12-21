@@ -82,7 +82,8 @@
 <script src="js/liturgie-import.js"></script>
 <script src="js/liederen-engine.js"></script>
 <script src="js/bijbel-ref.js"></script>
-<script src="js/auth-admin.js?v=95"></script>
+<script src="js/auth-admin.js?v=98"></script>
+<script src="js/leer-brein.js"></script>
 
 <style>
     html {
@@ -1306,6 +1307,20 @@
                     <!-- Dynamisch gevuld met interactieve kaarten met inline plakken & couplet-chips -->
                 </div>
                 <div class="pt-2 border-t border-gray-100 dark:border-white/10 flex flex-col gap-2 flex-shrink-0">
+                    <!-- Subtiele zelflerende feedback-balk -->
+                    <div id="importBreinFeedbackBalk" class="px-3 py-2 rounded-xl bg-gray-50/90 dark:bg-white/5 border border-gray-200/60 dark:border-white/10 flex flex-col gap-2">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span id="importBreinVraagTekst" class="text-[11px] font-medium text-gray-500 dark:text-gray-400">🧠 Klopte de herkenning?</span>
+                            <div id="importBreinKnoppen" class="flex items-center gap-1.5">
+                                <button type="button" onclick="window.verstuurImportBreinFeedback(true)" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-[#2C2C2E] text-emerald-600 dark:text-emerald-400 border border-gray-200 dark:border-white/10 hover:bg-emerald-50 cursor-pointer active:scale-95 transition-all">👍 Ja</button>
+                                <button type="button" onclick="window.openImportBreinNeeVeld()" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-[#2C2C2E] text-amber-600 dark:text-amber-400 border border-gray-200 dark:border-white/10 hover:bg-amber-50 cursor-pointer active:scale-95 transition-all">👎 Nee</button>
+                            </div>
+                        </div>
+                        <div id="importBreinNeeBox" class="hidden flex items-center gap-1.5">
+                            <input id="importBreinOpmerkingInput" type="text" placeholder="Wat ging er mis? (bijv. 'Psalm 45 moest DNP zijn')" class="flex-1 bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-[11px] outline-none focus:border-[#007AFF]"/>
+                            <button type="button" onclick="window.verstuurImportBreinFeedback(false)" class="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-[#007AFF] text-white hover:bg-blue-600 cursor-pointer shrink-0">Verstuur</button>
+                        </div>
+                    </div>
                     <button onclick="voegImportToe()" class="w-full py-3.5 rounded-2xl text-sm font-semibold text-white bg-[#34C759] hover:bg-green-600 active:scale-98 transition-all shadow-md flex items-center justify-center gap-2">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
                         <span>Geselecteerde Items Toevoegen</span>
@@ -2154,6 +2169,9 @@
                 <button type="button" id="adminTabBtn_statistieken" onclick="window.AuthAdmin?.wisselAdminTab('statistieken')" class="flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-[#1D1D1F] transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap">
                     <span>📊 Overzicht</span>
                 </button>
+                <button type="button" id="adminTabBtn_brein" onclick="window.AuthAdmin?.wisselAdminTab('brein')" class="flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-[#1D1D1F] transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap">
+                    <span>🧠 Brein</span>
+                </button>
             </div>
         </div>
 
@@ -2180,6 +2198,10 @@
 
             <div id="adminTabPanel_statistieken" class="hidden">
                 <div id="adminStatsInhoud"></div>
+            </div>
+
+            <div id="adminTabPanel_brein" class="hidden">
+                <div id="adminBreinInhoud"></div>
             </div>
         </div>
     </div>
@@ -4063,6 +4085,9 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.firestore();
     const auth = firebase.auth();
+    if (window.LeerBrein && typeof window.LeerBrein.init === 'function') {
+        window.LeerBrein.init(db);
+    }
 
     // --- ONDERHOUDSMODUS ---
     db.collection("stats").doc("onderhoud").onSnapshot((doc) => {
@@ -13918,7 +13943,7 @@ Negeer mededelingen, collecte, gebed, namen, votum, zegen.
 
 Geldige Bijbelboeken: ${bijbelBoeken.join(", ")}.
 Relevante liedtitels uit database (gebruik exact deze schrijfwijze bij match): ${referentieTitels}
-
+${window.LeerBrein && typeof window.LeerBrein.bouwAiPromptHints === 'function' ? window.LeerBrein.bouwAiPromptHints() : ''}
 Regels:
 - Zang: exact matchende titel uit database, of netjes uitgeschreven (bijv. "Weerklank 123", "Op Toonhoogte 45", "Psalm 84").
 - Schriftlezing: exact "<Bijbelboek> <hoofdstuk>:<verzen> (HSV)", bijv. "Johannes 3:1-16 (HSV)".
@@ -13971,6 +13996,9 @@ ${veiligeTekst}
                 if (!titel) continue;
                 if (item.type === "Zang" && typeof window.expandeerLiedAfkorting === 'function') {
                     titel = window.expandeerLiedAfkorting(titel);
+                }
+                if (item.type === "Zang" && window.LeerBrein && typeof window.LeerBrein.pasLeerRegelsToe === 'function') {
+                    titel = window.LeerBrein.pasLeerRegelsToe(titel, item.origineel || titel);
                 }
                 const aiVersNummers = Array.isArray(item.verzen) ? item.verzen.map(v => parseInt(v, 10)).filter(n => !isNaN(n)) : [];
                 const regexVersNummers = window.extractVersNummers(item.origineel || titel);
@@ -14048,6 +14076,7 @@ ${veiligeTekst}
         }
 
         window.renderImportStap2Kaarten();
+        if (typeof window.resetImportBreinFeedbackBalk === 'function') window.resetImportBreinFeedbackBalk();
 
         const stapBadge = document.getElementById('importStapBadge');
         if (stapBadge) stapBadge.innerText = 'Stap 2: Beoordelen & Invoeren';
@@ -14207,9 +14236,46 @@ ${veiligeTekst}
         verzenInp.classList.toggle('hidden', typeSel.value === 'Schriftlezing');
     };
 
+    window.resetImportBreinFeedbackBalk = function() {
+        const tekst = document.getElementById('importBreinVraagTekst');
+        const knoppen = document.getElementById('importBreinKnoppen');
+        const neeBox = document.getElementById('importBreinNeeBox');
+        const inp = document.getElementById('importBreinOpmerkingInput');
+        if (tekst) tekst.textContent = '🧠 Klopte de herkenning?';
+        if (knoppen) knoppen.classList.remove('hidden');
+        if (neeBox) neeBox.classList.add('hidden');
+        if (inp) inp.value = '';
+    };
+
+    window.openImportBreinNeeVeld = function() {
+        const neeBox = document.getElementById('importBreinNeeBox');
+        if (neeBox) neeBox.classList.remove('hidden');
+        document.getElementById('importBreinOpmerkingInput')?.focus();
+    };
+
+    window.verstuurImportBreinFeedback = async function(positief) {
+        const tekst = document.getElementById('importBreinVraagTekst');
+        const knoppen = document.getElementById('importBreinKnoppen');
+        const neeBox = document.getElementById('importBreinNeeBox');
+        const inp = document.getElementById('importBreinOpmerkingInput');
+        const opmerking = inp ? inp.value.trim() : '';
+        const brontekst = document.getElementById('importTekstArea')?.value || '';
+        if (window.LeerBrein && typeof window.LeerBrein.stuurFeedback === 'function') {
+            await window.LeerBrein.stuurFeedback(positief, opmerking, brontekst);
+        }
+        if (knoppen) knoppen.classList.add('hidden');
+        if (neeBox) neeBox.classList.add('hidden');
+        if (tekst) {
+            tekst.textContent = positief
+                ? '✓ Bedankt! Fijn dat alles klopte.'
+                : '🧠 Opgeslagen in het leer-brein — bedankt voor je melding!';
+        }
+    };
+
     window.slaImportItemBewerkingOp = async function(index) {
         const item = window.gevondenImportItems && window.gevondenImportItems[index];
         if (!item) return;
+        const oudeTitelVoorBrein = item.titel || '';
 
         const nieuwType = document.getElementById(`importEditType_${index}`)?.value || item.type;
         let nieuweTitelRaw = (document.getElementById(`importEditTitel_${index}`)?.value || '').trim();
@@ -14238,6 +14304,9 @@ ${veiligeTekst}
                 : [];
 
             item.titel = schoneTitel || geexp;
+            if (window.LeerBrein && typeof window.LeerBrein.registreerCorrectie === 'function' && oudeTitelVoorBrein && item.titel && oudeTitelVoorBrein.toLowerCase() !== item.titel.toLowerCase()) {
+                window.LeerBrein.registreerCorrectie(oudeTitelVoorBrein, item.titel, item.origineel || oudeTitelVoorBrein);
+            }
             item.gevondenVerzen = geparsteVerzen;
             item.geselecteerdeVerzen = geparsteVerzen.length > 0 ? [...geparsteVerzen] : [];
 
@@ -14291,6 +14360,7 @@ ${veiligeTekst}
         }
 
         window.renderImportStap2Kaarten();
+        if (typeof window.resetImportBreinFeedbackBalk === 'function') window.resetImportBreinFeedbackBalk();
         window.toonToast(`✅ Aangepast naar "${item.titel}"`, 'success');
     };
 

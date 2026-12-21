@@ -746,7 +746,7 @@
 
     function wisselAdminTab(tab) {
         _actieveAdminTab = tab;
-        ['team', 'apparaten', 'logboek', 'statistieken'].forEach(t => {
+        ['team', 'apparaten', 'logboek', 'statistieken', 'brein'].forEach(t => {
             const btn = document.getElementById('adminTabBtn_' + t);
             const panel = document.getElementById('adminTabPanel_' + t);
             const actief = t === tab;
@@ -762,6 +762,9 @@
         else if (tab === 'apparaten') renderAdminApparatenTab();
         else if (tab === 'logboek') laadAdminLogboekTab();
         else if (tab === 'statistieken') laadAdminStatistiekenTab();
+        else if (tab === 'brein' && global.LeerBrein && typeof global.LeerBrein.renderAdminBreinTab === 'function') {
+            global.LeerBrein.renderAdminBreinTab();
+        }
     }
 
     async function voegVertrouwdApparaatToe(deviceIdRaw, labelRaw) {
