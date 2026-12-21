@@ -189,6 +189,30 @@
                     .replace(/\s+door\s+.+$/i, '')
                     .replace(/\s*\([^)]*\)\s*$/g, '')
                     .trim();
+
+                // Samengestelde meervoudige hoofdstuk-lezing op één regel (bijv. "Handelingen 3:1-10, 4:1-4 en 29-31")
+                const multiHoofdstukMatch = bijbelKandidaat.match(/^([1-3]?\s*[A-Za-z\u00C0-\u017E.\s]+?)\s+(\d+\s*:\s*.+,\s*\d+\s*:\s*.+)$/);
+                if (multiHoofdstukMatch) {
+                    const boekDeel = multiHoofdstukMatch[1].trim();
+                    const restDeel = multiHoofdstukMatch[2].trim();
+                    const hoofdstukDelen = restDeel.split(/(?:,\s*|\s+en\s+)(?=\d+\s*:)/i).map(s => s.trim()).filter(Boolean);
+                    let toegevoegd = 0;
+                    for (const hd of hoofdstukDelen) {
+                        const hMatch = hd.match(/^(\d+)\s*:\s*(.+)$/);
+                        if (!hMatch) continue;
+                        const hNr = hMatch[1];
+                        const versGroepen = hMatch[2].split(/(?:,\s*|\s+en\s+)/i).map(s => s.trim()).filter(Boolean);
+                        for (const vg of versGroepen) {
+                            const subRes = bijbelParser(`${boekDeel} ${hNr}:${vg}`);
+                            if (subRes && subRes.geldig && subRes.genormaliseerd) {
+                                resultaten.push({ type: 'Schriftlezing', titel: `${subRes.genormaliseerd} (HSV)`, origineel: schoon, verzen: [] });
+                                toegevoegd++;
+                            }
+                        }
+                    }
+                    if (toegevoegd > 0) continue;
+                }
+
                 const bRes = bijbelParser(bijbelKandidaat || schoon);
                 if (bRes && bRes.geldig && bRes.genormaliseerd) {
                     resultaten.push({ type: 'Schriftlezing', titel: `${bRes.genormaliseerd} (HSV)`, origineel: schoon, verzen: [] });

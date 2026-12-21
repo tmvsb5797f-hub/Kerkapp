@@ -653,6 +653,27 @@ test('Bethelkerk praktijk-liturgieën (OB/DNP achteraan, haakjes-incipit, Schrif
     assert.deepStrictEqual(r2[3].verzen, [1, 3]);
     assert.deepStrictEqual(r2[4].verzen, [1, 2, 3, 4]);
     assert.deepStrictEqual(r2[5].verzen, [1, 2, 3]);
+
+    // Samengestelde multi-hoofdstuk Schriftlezing op één regel + Pw / Lw / DNP achteraan (22-11-2026)
+    const dienst22 = [
+        'Zingen Pw 139:14',
+        'Schriftlezing Handelingen 3:1-10, 4:1-4 en 29-31',
+        'Zingen Lw 205:1,2,3 (Stroom, o vloed van Gods genade)',
+        'Zingen Psalm 36:2 DNP',
+        'Zingen Lw 497 (Vader, vol van vrees en schaamte)'
+    ].join('\n');
+    const r3 = liturgieImport.parseLiturgieLokaal(dienst22, opts);
+    assert.strictEqual(r3[0].titel, 'Weerklank Psalm 139');
+    assert.deepStrictEqual(r3[0].verzen, [14]);
+    assert.strictEqual(r3[1].titel, 'Handelingen 3:1-10 (HSV)');
+    assert.strictEqual(r3[2].titel, 'Handelingen 4:1-4 (HSV)');
+    assert.strictEqual(r3[3].titel, 'Handelingen 4:29-31 (HSV)');
+    assert.strictEqual(r3[4].titel, 'Weerklank Lied 205');
+    assert.deepStrictEqual(r3[4].verzen, [1, 2, 3]);
+    assert.strictEqual(r3[5].titel, 'DNP Psalm 36');
+    assert.deepStrictEqual(r3[5].verzen, [2]);
+    assert.strictEqual(r3[6].titel, 'Weerklank Lied 497');
+    assert.deepStrictEqual(r3[6].verzen, []);
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
