@@ -111,10 +111,16 @@
         return null;
     }
 
+    function veiligeFotoUrl(url) {
+        const s = String(url || '').trim();
+        return /^https:\/\//i.test(s) ? s : '';
+    }
+
     function werkGebruikerLocatieOpAchtergrondBij(uid) {
         if (!_db || !uid) return;
         const deviceInfo = detecteerApparaatInfo();
         haalGlobaleLocatieOp().then((geo) => {
+            if (_usersMap && !_usersMap[uid]) return;
             const patch = { lastDevice: deviceInfo };
             if (geo) patch.lastLocation = { ...geo, updatedAt: Date.now() };
             getUsersDocRef().set({
@@ -127,6 +133,7 @@
         if (!_db || !deviceId) return;
         const deviceInfo = detecteerApparaatInfo();
         haalGlobaleLocatieOp().then((geo) => {
+            if (!_trustedDevicesMap[deviceId] || _trustedDevicesMap[deviceId].actief === false) return;
             const patch = { lastDevice: deviceInfo };
             if (geo) patch.lastLocation = { ...geo, updatedAt: Date.now() };
             getUsersDocRef().set({
@@ -210,21 +217,24 @@
         }
     }
 
-    function schrijfDeviceSpiegels(id) {
+    function schrijfDeviceSpiegels(id, inclIndexedDB = true) {
         if (!/^KERK-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(id)) return;
         try { localStorage.setItem(DEVICE_ID_STORAGE_KEY, id); } catch (e) {}
         try {
             document.cookie = `${DEVICE_ID_STORAGE_KEY}=${id}; max-age=315360000; path=/; SameSite=Lax`;
         } catch (e) {}
-        try {
-            if (global.KerkDB && typeof global.KerkDB.setItem === 'function') {
-                global.KerkDB.setItem(DEVICE_ID_STORAGE_KEY, id).catch(() => {});
-            }
-        } catch (e) {}
+        if (inclIndexedDB) {
+            try {
+                if (global.KerkDB && typeof global.KerkDB.setItem === 'function') {
+                    global.KerkDB.setItem(DEVICE_ID_STORAGE_KEY, id).catch(() => {});
+                }
+            } catch (e) {}
+        }
     }
 
     function getOfMaakApparaatId() {
         let id = '';
+        let wasBestaand = true;
         try {
             id = (localStorage.getItem(DEVICE_ID_STORAGE_KEY) || '').trim().toUpperCase();
         } catch (e) {}
@@ -233,25 +243,35 @@
         }
         if (!/^KERK-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(id)) {
             id = genereerApparaatCode();
+            wasBestaand = false;
         }
-        schrijfDeviceSpiegels(id);
+        // Schrijf bij een vers gegenereerd ID nog NIET naar IndexedDB, zodat
+        // herstelApparaatIdUitIndexedDB() eerst een eventueel eerder opgeslagen ID kan terugzetten!
+        schrijfDeviceSpiegels(id, wasBestaand);
         return id;
     }
 
     async function herstelApparaatIdUitIndexedDB() {
+        const huidig = getOfMaakApparaatId();
         try {
             if (global.KerkDB && typeof global.KerkDB.getItem === 'function') {
                 const idbVal = await global.KerkDB.getItem(DEVICE_ID_STORAGE_KEY);
                 const schoon = String(idbVal || '').trim().toUpperCase();
                 if (/^KERK-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(schoon)) {
-                    schrijfDeviceSpiegels(schoon);
+                    schrijfDeviceSpiegels(schoon, false);
                     const devCodeEl = document.getElementById('authGateDeviceIdCode');
                     if (devCodeEl) devCodeEl.textContent = schoon;
+                    // Als IndexedDB een eerder (vertrouwd) ID terugvond, hercheck direct de vertrouwde lijst
+                    if (schoon !== huidig && _auth && _auth.currentUser && _auth.currentUser.isAnonymous) {
+                        startVertrouwdApparaatListener();
+                    }
                     return schoon;
                 }
+                // IndexedDB was echt leeg: leg nu het huidige ID veilig vast in IndexedDB
+                schrijfDeviceSpiegels(huidig, true);
             }
         } catch (e) {}
-        return getOfMaakApparaatId();
+        return huidig;
     }
 
     function normaliseerApparaatId(raw) {
@@ -714,9 +734,14 @@
 
     function sluitAdminDashboard() {
         const modal = document.getElementById('adminDashboardModal');
-        if (!modal) return;
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
+        if (modal) {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+        if (_adminLeafletMap) {
+            try { _adminLeafletMap.remove(); } catch (e) {}
+            _adminLeafletMap = null;
+        }
     }
 
     function wisselAdminTab(tab) {
@@ -954,7 +979,7 @@
                 html += `
                 <div class="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50 flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-2.5 min-w-0">
-                        ${u.photoURL ? `<img src="${esc(u.photoURL)}" class="w-9 h-9 rounded-full border border-white shadow-xs shrink-0" alt=""/>` : `<div class="w-9 h-9 rounded-full bg-amber-200 text-amber-800 font-bold text-xs flex items-center justify-center shrink-0">${esc((u.displayName || '?').charAt(0).toUpperCase())}</div>`}
+                        ${veiligeFotoUrl(u.photoURL) ? `<img src="${esc(veiligeFotoUrl(u.photoURL))}" class="w-9 h-9 rounded-full border border-white shadow-xs shrink-0" alt=""/>` : `<div class="w-9 h-9 rounded-full bg-amber-200 text-amber-800 font-bold text-xs flex items-center justify-center shrink-0">${esc((u.displayName || '?').charAt(0).toUpperCase())}</div>`}
                         <div class="min-w-0">
                             <div class="text-xs font-bold text-[#1D1D1F] dark:text-white truncate">${esc(u.displayName || 'Onbekend')}</div>
                             <div class="text-[11px] text-gray-500 dark:text-gray-400 truncate">${esc(u.email || '')}</div>
@@ -983,7 +1008,7 @@
             html += `
             <div class="p-3 rounded-2xl bg-white dark:bg-[#2C2C2E] border border-gray-200/70 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
                 <div class="flex items-center gap-2.5 min-w-0">
-                    ${u.photoURL ? `<img src="${esc(u.photoURL)}" class="w-8 h-8 rounded-full border border-gray-200 shrink-0" alt=""/>` : `<div class="w-8 h-8 rounded-full bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-white font-bold text-xs flex items-center justify-center shrink-0">${esc((u.displayName || '?').charAt(0).toUpperCase())}</div>`}
+                    ${veiligeFotoUrl(u.photoURL) ? `<img src="${esc(veiligeFotoUrl(u.photoURL))}" class="w-8 h-8 rounded-full border border-gray-200 shrink-0" alt=""/>` : `<div class="w-8 h-8 rounded-full bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-white font-bold text-xs flex items-center justify-center shrink-0">${esc((u.displayName || '?').charAt(0).toUpperCase())}</div>`}
                     <div class="min-w-0">
                         <div class="flex items-center gap-1.5 flex-wrap">
                             <span class="text-xs font-bold text-[#1D1D1F] dark:text-white truncate">${esc(u.displayName || 'Onbekend')}${isZelf ? ' (jij)' : ''}</span>

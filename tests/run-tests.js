@@ -598,7 +598,7 @@ test('Audit-fixes: offline auth-cache, lied-match met ondertitel " - ..." en pop
     assert.strictEqual(/\.doc\(\s*['"]__[^'"]+__['"]\s*\)/.test(authJs), false, 'auth-admin.js mag geen gereserveerde Firestore __...__ doc-IDs gebruiken');
     assert.strictEqual(/\.doc\(\s*['"]__[^'"]+__['"]\s*\)/.test(html), false, 'index.html mag geen gereserveerde Firestore __...__ doc-IDs gebruiken');
     // 3-dubbele Device ID opslag (localStorage + IndexedDB + 10-jaar cookie) + SW network-first voor js/
-    assert.ok(authJs.includes('function schrijfDeviceSpiegels(id)') && authJs.includes('document.cookie') && authJs.includes('KerkDB.setItem'), '3-dubbele Device ID opslag ontbreekt');
+    assert.ok(authJs.includes('function schrijfDeviceSpiegels(id') && authJs.includes('document.cookie') && authJs.includes('KerkDB.setItem'), '3-dubbele Device ID opslag ontbreekt');
     const sw = fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8');
     assert.ok(sw.includes("url.pathname.includes('/js/') && url.pathname.endsWith('.js')"), 'Service Worker moet network-first voor /js/*.js ondersteunen');
 });
@@ -608,6 +608,9 @@ test('Beheerder-dashboard bevat topografische kaart, 7-dagen grafiek, plaatsen- 
     assert.ok(authJs.includes('function renderAdminKaart(pins)') && authJs.includes('adminGeoMapCanvas'), 'Topografische Leaflet-kaart ontbreekt in Beheerder-dashboard');
     assert.ok(authJs.includes('function haalGlobaleLocatieOp()') && authJs.includes('function detecteerApparaatInfo()'), 'Stad-geolocatie en apparaatdetectie ontbreken');
     assert.ok(authJs.includes('https://tile.openstreetmap.org/{z}/{x}/{y}.png'), 'Kaart moet gratis OpenStreetMap tiles zonder API-key gebruiken');
+    assert.ok(authJs.includes('schrijfDeviceSpiegels(id, wasBestaand)') && authJs.includes('function veiligeFotoUrl(url)'), 'IndexedDB herstel-volgorde en veiligeFotoUrl ontbreken');
+    const sw = fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8');
+    assert.ok(sw.includes('caches.match(req, { ignoreSearch: true })'), 'Service Worker moet query-strings (?v=...) negeren bij offline JS fallback');
     assert.ok(authJs.includes('Bezoeken laatste 7 dagen') && authJs.includes('zoomKaartOpNederland'), '7-daagse bezoekersgrafiek of NL-zoomknop ontbreekt');
 });
 
