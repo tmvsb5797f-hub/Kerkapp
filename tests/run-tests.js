@@ -683,9 +683,14 @@ test('Zelflerend Brein (js/leer-brein.js): leerregels, 👍/👎 feedback, Stap-
     assert.ok(html.includes('id="importBreinFeedbackBalk"') && html.includes('id="adminTabBtn_brein"'), 'Feedback-balk in Stap 2 en Brein-tabblad in Beheerder-dashboard ontbreken');
     assert.strictEqual(/\.doc\(\s*['"]__[^'"]+__['"]\s*\)/.test(breinJs), false, 'leer-brein.js mag geen gereserveerde Firestore __...__ doc-IDs gebruiken');
     const brein = require(path.join(ROOT, 'js', 'leer-brein.js'));
-    brein.getData().regels = [{ id: 't1', van: 'Lz Maria', naar: 'Lofzang van Maria' }];
+    brein.getData().regels = [
+        { id: 't1', van: 'Lz Maria', naar: 'Lofzang van Maria' },
+        { id: 't2', van: 'Psalm 45', naar: 'DNP Psalm 45' }
+    ];
     assert.strictEqual(brein.pasLeerRegelsToe('Lz Maria', 'Zingen Lz Maria: 1, 3'), 'Lofzang van Maria');
+    assert.strictEqual(brein.pasLeerRegelsToe('Psalm 45', 'Zingen Psalm 45: 1 en 4 OB'), 'Psalm 45', 'Expliciete OB-psalm mag nooit door een DNP-regel overschreven worden');
     assert.ok(brein.bouwAiPromptHints().includes('Lz Maria'), 'AI prompt hints moet geleerde regels bevatten');
+    assert.ok(html.includes('id="adminTabBreinBadge"'), 'Brein-tabblad badge ontbreekt');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);

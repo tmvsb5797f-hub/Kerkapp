@@ -112,6 +112,7 @@
                     stats: (d.stats && typeof d.stats === 'object') ? d.stats : { positief: 0, negatief: 0 }
                 };
                 bewaarInCache();
+                werkBreinBadgeBij();
                 const panel = document.getElementById('adminTabPanel_brein');
                 if (panel && !panel.classList.contains('hidden')) {
                     renderAdminBreinTab();
@@ -120,27 +121,42 @@
         } catch (e) {}
     }
 
+    function werkBreinBadgeBij() {
+        const badge = document.getElementById('adminTabBreinBadge');
+        if (!badge) return;
+        const aantal = (_data.voorstellen ? _data.voorstellen.length : 0) + (_data.feedback ? _data.feedback.length : 0);
+        badge.textContent = String(aantal);
+        badge.classList.toggle('hidden', aantal === 0);
+    }
+
     /**
      * Past alle goedgekeurde leerregels toe op een herkende liedtitel (of brontekst).
+     * Beschermt expliciete berijmingen (OB vs DNP) tegen onbedoeld overschrijven.
      */
     function pasLeerRegelsToe(titel, origineel = '') {
         if (!titel || !Array.isArray(_data.regels) || _data.regels.length === 0) return titel;
         const cleanTitel = String(titel).trim();
         const lowerTitel = cleanTitel.toLowerCase();
-        const lowerOrig = String(origineel || '').toLowerCase();
+        const origStr = String(origineel || '');
+        const lowerOrig = origStr.toLowerCase();
+        const explicietOB = /\bOB\b/i.test(origStr);
+        const explicietDNP = /\bDNP\b/i.test(origStr);
 
         for (let i = 0; i < _data.regels.length; i++) {
             const r = _data.regels[i];
             if (!r || !r.van || !r.naar) continue;
             const vanLower = String(r.van).trim().toLowerCase();
-            if (!vanLower) continue;
-            // Exacte titel-match (bijv. "Psalm 45" -> "DNP Psalm 45" alleen als ook origineel matcht, of exacte alias)
+            const naarStr = String(r.naar).trim();
+            if (!vanLower || !naarStr) continue;
+            // Respecteer altijd expliciete OB / DNP aanduiding in de brontekst
+            if (explicietOB && /\bDNP\b/i.test(naarStr)) continue;
+            if (explicietDNP && /^Psalm\s+\d/i.test(naarStr) && !/\bDNP\b/i.test(naarStr)) continue;
+
             if (lowerTitel === vanLower) {
-                return String(r.naar).trim();
+                return naarStr;
             }
-            // Alias in origineel (bijv. "Lz Maria" -> "Lofzang van Maria")
-            if (vanLower.length >= 3 && lowerOrig && lowerOrig.includes(vanLower) && !lowerTitel.includes(String(r.naar).trim().toLowerCase())) {
-                return String(r.naar).trim();
+            if (vanLower.length >= 3 && lowerOrig && lowerOrig.includes(vanLower) && !lowerTitel.includes(naarStr.toLowerCase())) {
+                return naarStr;
             }
         }
         return cleanTitel;
@@ -160,10 +176,20 @@
      * Wordt automatisch aangeroepen wanneer iemand in Stap 2 een herkende titel aanpast.
      * Beheerders leren direct; teamleden sturen een voorstel naar 👑 Beheer → 🧠 Brein.
      */
-    async function registreerCorrectie(oudeTitel, nieuweTitel, origineel = '') {
+    async function registreerCorrectie(oudeTitel, nieuweTitel, origineel = '', isHandmatig = false) {
         const van = String(oudeTitel || '').trim();
         const naar = String(nieuweTitel || '').trim();
         if (!van || !naar || van.toLowerCase() === naar.toLowerCase()) return;
+
+        // Voorkom dat een eenmalige liednummer-wissel (Psalm 24 -> Psalm 25) of
+        // OB<->DNP wissel (Psalm 45 -> DNP Psalm 45) automatisch een vaste regel wordt.
+        if (!isHandmatig) {
+            const vanNr = (van.match(/\b(\d+)\b/) || [])[1];
+            const naarNr = (naar.match(/\b(\d+)\b/) || [])[1];
+            if (vanNr && naarNr && vanNr !== naarNr) return;
+            const alleenDnpWissel = van.replace(/^DNP\s+/i, '').toLowerCase() === naar.replace(/^DNP\s+/i, '').toLowerCase();
+            if (alleenDnpWissel) return;
+        }
 
         const entry = {
             id: 'r_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -254,7 +280,7 @@
             if (typeof global.toonToast === 'function') global.toonToast('Vul zowel de oude als de juiste naam in.', 'warning');
             return;
         }
-        await registreerCorrectie(van, naar, 'Handmatig toegevoegd');
+        await registreerCorrectie(van, naar, 'Handmatig toegevoegd', true);
         if (vanInp) vanInp.value = '';
         if (naarInp) naarInp.value = '';
         renderAdminBreinTab();
@@ -272,6 +298,7 @@
         const container = document.getElementById('adminBreinInhoud');
         if (!container) return;
 
+        werkBreinBadgeBij();
         const pos = (_data.stats && _data.stats.positief) || 0;
         const neg = (_data.stats && _data.stats.negatief) || 0;
         const tot = pos + neg;

@@ -2171,6 +2171,7 @@
                 </button>
                 <button type="button" id="adminTabBtn_brein" onclick="window.AuthAdmin?.wisselAdminTab('brein')" class="flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-[#1D1D1F] transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap">
                     <span>🧠 Brein</span>
+                    <span id="adminTabBreinBadge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-bold">0</span>
                 </button>
             </div>
         </div>
@@ -4085,9 +4086,6 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.firestore();
     const auth = firebase.auth();
-    if (window.LeerBrein && typeof window.LeerBrein.init === 'function') {
-        window.LeerBrein.init(db);
-    }
 
     // --- ONDERHOUDSMODUS ---
     db.collection("stats").doc("onderhoud").onSnapshot((doc) => {
@@ -4155,6 +4153,13 @@
                     : 'Login mislukt');
                 return false;
             });
+    if (authKlaar && typeof authKlaar.then === 'function') {
+        authKlaar.then(() => {
+            if (window.LeerBrein && typeof window.LeerBrein.init === 'function') {
+                window.LeerBrein.init(db);
+            }
+        });
+    }
 
     window.registreerBezoek = registreerBezoek;
     async function registreerBezoek() {
