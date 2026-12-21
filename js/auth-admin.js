@@ -68,6 +68,22 @@
 
         const providers = [
             async () => {
+                const r = await fetch('https://get.geojs.io/v1/ip/geo.json', { cache: 'no-store' });
+                if (!r.ok) return null;
+                const d = await r.json();
+                const lat = parseFloat(d && d.latitude);
+                const lng = parseFloat(d && d.longitude);
+                if (!d || isNaN(lat) || isNaN(lng)) return null;
+                return {
+                    city: d.city || '',
+                    region: d.region || '',
+                    country: d.country || '',
+                    countryCode: d.country_code || '',
+                    lat: Number(lat.toFixed(3)),
+                    lng: Number(lng.toFixed(3))
+                };
+            },
+            async () => {
                 const r = await fetch('https://ipwho.is/', { cache: 'no-store' });
                 if (!r.ok) return null;
                 const d = await r.json();
@@ -76,20 +92,6 @@
                     city: d.city || '',
                     region: d.region || '',
                     country: d.country || '',
-                    countryCode: d.country_code || '',
-                    lat: Number(d.latitude.toFixed(3)),
-                    lng: Number(d.longitude.toFixed(3))
-                };
-            },
-            async () => {
-                const r = await fetch('https://ipapi.co/json/', { cache: 'no-store' });
-                if (!r.ok) return null;
-                const d = await r.json();
-                if (!d || typeof d.latitude !== 'number' || typeof d.longitude !== 'number') return null;
-                return {
-                    city: d.city || '',
-                    region: d.region || '',
-                    country: d.country_name || '',
                     countryCode: d.country_code || '',
                     lat: Number(d.latitude.toFixed(3)),
                     lng: Number(d.longitude.toFixed(3))
@@ -1312,10 +1314,14 @@
         const map = L.map(mapEl, { zoomControl: true, attributionControl: false }).setView([52.08, 5.12], 7);
         _adminLeafletMap = map;
 
-        const tileUrl = isDark
-            ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-            : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-        L.tileLayer(tileUrl, { maxZoom: 18, subdomains: 'abcd' }).addTo(map);
+        // OpenStreetMap standaard tiles (100% gratis, nooit een API-key nodig!)
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 18
+        }).addTo(map);
+        if (isDark) {
+            const pane = map.getPane('tilePane');
+            if (pane) pane.style.filter = 'invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%)';
+        }
 
         const coords = [];
         (pins || []).forEach(p => {

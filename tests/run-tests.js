@@ -607,6 +607,7 @@ test('Beheerder-dashboard bevat topografische kaart, 7-dagen grafiek, plaatsen- 
     const authJs = fs.readFileSync(path.join(ROOT, 'js', 'auth-admin.js'), 'utf8');
     assert.ok(authJs.includes('function renderAdminKaart(pins)') && authJs.includes('adminGeoMapCanvas'), 'Topografische Leaflet-kaart ontbreekt in Beheerder-dashboard');
     assert.ok(authJs.includes('function haalGlobaleLocatieOp()') && authJs.includes('function detecteerApparaatInfo()'), 'Stad-geolocatie en apparaatdetectie ontbreken');
+    assert.ok(authJs.includes('https://tile.openstreetmap.org/{z}/{x}/{y}.png'), 'Kaart moet gratis OpenStreetMap tiles zonder API-key gebruiken');
     assert.ok(authJs.includes('Bezoeken laatste 7 dagen') && authJs.includes('zoomKaartOpNederland'), '7-daagse bezoekersgrafiek of NL-zoomknop ontbreekt');
 });
 
