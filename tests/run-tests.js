@@ -609,6 +609,7 @@ test('Beheerder-dashboard bevat topografische kaart, 7-dagen grafiek, plaatsen- 
     assert.ok(authJs.includes('function haalGlobaleLocatieOp()') && authJs.includes('function detecteerApparaatInfo()'), 'Stad-geolocatie en apparaatdetectie ontbreken');
     assert.ok(authJs.includes('https://tile.openstreetmap.org/{z}/{x}/{y}.png'), 'Kaart moet gratis OpenStreetMap tiles zonder API-key gebruiken');
     assert.ok(authJs.includes('schrijfDeviceSpiegels(id, wasBestaand)') && authJs.includes('function veiligeFotoUrl(url)'), 'IndexedDB herstel-volgorde en veiligeFotoUrl ontbreken');
+    assert.ok(authJs.includes('const controleerSessieBijFocus = () =>') && authJs.includes('_googleLoginBezig = true;'), 'Soepele Google-login race-beveiliging en focus-herstel ontbreken');
     const sw = fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8');
     assert.ok(sw.includes('caches.match(req, { ignoreSearch: true })'), 'Service Worker moet query-strings (?v=...) negeren bij offline JS fallback');
     assert.ok(authJs.includes('Bezoeken laatste 7 dagen') && authJs.includes('zoomKaartOpNederland'), '7-daagse bezoekersgrafiek of NL-zoomknop ontbreekt');

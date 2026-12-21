@@ -39,6 +39,8 @@
     let _actieveAdminTab = 'team';
     let _laatsteLoginTouchUid = null;
     let _laatsteDeviceTouchId = null;
+    let _googleLoginBezig = false;
+    let _actieveUsersListenerUid = null;
     let _adminLeafletMap = null;
     let _leafletLaadPromise = null;
 
@@ -503,10 +505,18 @@
     }
 
     function startUsersListener(user, onReadyResolve) {
+        if (!user || !user.uid) return;
+        if (_usersUnsub && _actieveUsersListenerUid === user.uid) {
+            if (_actiefProfiel && _actiefProfiel.status === 'approved' && typeof onReadyResolve === 'function') {
+                onReadyResolve(true);
+            }
+            return;
+        }
         if (_usersUnsub) {
             try { _usersUnsub(); } catch (e) {}
             _usersUnsub = null;
         }
+        _actieveUsersListenerUid = user.uid;
 
         let opgelost = false;
         const resolveEenmalig = (val) => {
@@ -612,6 +622,7 @@
                 if (typeof global.registreerBezoek === 'function') global.registreerBezoek();
                 resolveEenmalig(true);
             } else {
+                if (_googleLoginBezig) return; // Laat lopende Google-login nooit overschrijven door anonieme check
                 bewaarAuthCache(null);
                 _actiefProfiel = null;
                 global._actieveAccount = null;
@@ -638,6 +649,9 @@
         const wasAlInApp = Boolean(_actiefProfiel && _actiefProfiel.status === 'approved');
         const btn = document.getElementById('authGoogleLoginBtn');
         const origHtml = btn ? btn.innerHTML : '';
+        _googleLoginBezig = true;
+        // Pauzeer anonieme apparaat-listener VÓÓR het openen van de popup (voorkomt race-condition)
+        if (_deviceWatchUnsub) { try { _deviceWatchUnsub(); } catch (e) {} _deviceWatchUnsub = null; }
         if (btn) {
             btn.disabled = true;
             btn.innerHTML = '<span>⏳</span><span>Google-venster openen...</span>';
@@ -651,17 +665,24 @@
 
         _auth.signInWithPopup(provider)
             .then((cred) => {
-                if (cred && cred.user) {
-                    if (_deviceWatchUnsub) { try { _deviceWatchUnsub(); } catch (e) {} _deviceWatchUnsub = null; }
+                _googleLoginBezig = false;
+                const u = (cred && cred.user) || (_auth.currentUser && !_auth.currentUser.isAnonymous ? _auth.currentUser : null);
+                if (u) {
                     if (!wasAlInApp) toonGateStatus('loading');
-                    startUsersListener(cred.user);
+                    startUsersListener(u);
                 }
             })
             .catch((err) => {
+                _googleLoginBezig = false;
+                // Soms verliest Safari/Chrome de popup-koppeling (COOP) terwijl de login op de achtergrond WÉL is gelukt:
+                if (_auth.currentUser && !_auth.currentUser.isAnonymous) {
+                    if (!wasAlInApp) toonGateStatus('loading');
+                    startUsersListener(_auth.currentUser);
+                    return;
+                }
                 console.error('Google login fout:', err);
                 const code = err && err.code ? err.code : '';
                 if (code === 'auth/popup-blocked' || code === 'auth/web-storage-unsupported') {
-                    // Laatste redmiddel als popups geblokkeerd zijn
                     _auth.signInWithRedirect(provider).catch((e2) => {
                         toonGateStatus('login', { error: 'Popup geblokkeerd door browser (' + (e2.code || code) + '). Sta popups toe voor deze site.' });
                     });
@@ -683,6 +704,7 @@
                 }
             })
             .finally(() => {
+                _googleLoginBezig = false;
                 if (btn) {
                     btn.disabled = false;
                     btn.innerHTML = origHtml;
@@ -697,6 +719,7 @@
                 _usersUnsub();
                 _usersUnsub = null;
             }
+            _actieveUsersListenerUid = null;
             bewaarAuthCache(null);
             _actiefProfiel = null;
             global._actieveAccount = null;
@@ -1476,11 +1499,35 @@
             }
         });
 
+        // Herstel-check bij terugkeer naar tabblad (als browser popup-koppeling verbrak maar sessie al binnen is)
+        const controleerSessieBijFocus = () => {
+            const overlay = document.getElementById('authGateOverlay');
+            const gateZichtbaar = overlay && !overlay.classList.contains('hidden');
+            if (!_googleLoginBezig && !gateZichtbaar) return;
+            setTimeout(() => {
+                if (_auth && _auth.currentUser && !_auth.currentUser.isAnonymous) {
+                    _googleLoginBezig = false;
+                    if (_deviceWatchUnsub) { try { _deviceWatchUnsub(); } catch (e) {} _deviceWatchUnsub = null; }
+                    startUsersListener(_auth.currentUser);
+                }
+            }, 350);
+        };
+        if (typeof global.addEventListener === 'function') {
+            global.addEventListener('focus', controleerSessieBijFocus);
+        }
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') controleerSessieBijFocus();
+            });
+        }
+
         return new Promise((resolve) => {
             if (gecachedProfiel) resolve(true);
             _auth.onAuthStateChanged((user) => {
                 if (!user) {
                     if (_usersUnsub) { try { _usersUnsub(); } catch (e) {} _usersUnsub = null; }
+                    _actieveUsersListenerUid = null;
+                    if (_googleLoginBezig) return;
                     // Log stil anoniem in om te controleren of dit apparaat op de vertrouwde kerk-lijst staat
                     _auth.signInAnonymously().catch(() => {
                         const c = leesAuthCache();
@@ -1501,9 +1548,12 @@
                 }
                 if (user.isAnonymous) {
                     if (_usersUnsub) { try { _usersUnsub(); } catch (e) {} _usersUnsub = null; }
+                    _actieveUsersListenerUid = null;
+                    if (_googleLoginBezig) return;
                     startVertrouwdApparaatListener(resolve);
                     return;
                 }
+                _googleLoginBezig = false;
                 if (_deviceWatchUnsub) { try { _deviceWatchUnsub(); } catch (e) {} _deviceWatchUnsub = null; }
                 startUsersListener(user, resolve);
             });
