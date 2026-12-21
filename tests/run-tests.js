@@ -603,5 +603,12 @@ test('Audit-fixes: offline auth-cache, lied-match met ondertitel " - ..." en pop
     assert.ok(sw.includes("url.pathname.includes('/js/') && url.pathname.endsWith('.js')"), 'Service Worker moet network-first voor /js/*.js ondersteunen');
 });
 
+test('Beheerder-dashboard bevat topografische kaart, 7-dagen grafiek, plaatsen- en apparatenoverzicht', () => {
+    const authJs = fs.readFileSync(path.join(ROOT, 'js', 'auth-admin.js'), 'utf8');
+    assert.ok(authJs.includes('function renderAdminKaart(pins)') && authJs.includes('adminGeoMapCanvas'), 'Topografische Leaflet-kaart ontbreekt in Beheerder-dashboard');
+    assert.ok(authJs.includes('function haalGlobaleLocatieOp()') && authJs.includes('function detecteerApparaatInfo()'), 'Stad-geolocatie en apparaatdetectie ontbreken');
+    assert.ok(authJs.includes('Bezoeken laatste 7 dagen') && authJs.includes('zoomKaartOpNederland'), '7-daagse bezoekersgrafiek of NL-zoomknop ontbreekt');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

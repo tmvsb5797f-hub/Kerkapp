@@ -39,6 +39,149 @@
     let _actieveAdminTab = 'team';
     let _laatsteLoginTouchUid = null;
     let _laatsteDeviceTouchId = null;
+    let _adminLeafletMap = null;
+    let _leafletLaadPromise = null;
+
+    function detecteerApparaatInfo() {
+        const ua = (global.navigator && global.navigator.userAgent) || '';
+        const platform = /iPad/i.test(ua) ? 'iPad'
+            : (/iPhone/i.test(ua) ? 'iPhone'
+            : (/Android/i.test(ua) ? 'Android'
+            : (/Macintosh|Mac OS/i.test(ua) ? 'Mac'
+            : (/Windows/i.test(ua) ? 'Windows'
+            : (/Linux/i.test(ua) ? 'Linux' : 'Apparaat')))));
+        const browser = /Edg\//i.test(ua) ? 'Edge'
+            : (/CriOS|Chrome\//i.test(ua) ? 'Chrome'
+            : (/FxiOS|Firefox\//i.test(ua) ? 'Firefox'
+            : (/Safari\//i.test(ua) ? 'Safari' : 'Browser')));
+        return { platform, browser };
+    }
+
+    async function haalGlobaleLocatieOp() {
+        try {
+            const cached = sessionStorage.getItem('kerkapp_geo_sessie');
+            if (cached) {
+                const parsed = JSON.parse(cached);
+                if (parsed && typeof parsed.lat === 'number' && typeof parsed.lng === 'number') return parsed;
+            }
+        } catch (e) {}
+
+        const providers = [
+            async () => {
+                const r = await fetch('https://ipwho.is/', { cache: 'no-store' });
+                if (!r.ok) return null;
+                const d = await r.json();
+                if (!d || d.success === false || typeof d.latitude !== 'number' || typeof d.longitude !== 'number') return null;
+                return {
+                    city: d.city || '',
+                    region: d.region || '',
+                    country: d.country || '',
+                    countryCode: d.country_code || '',
+                    lat: Number(d.latitude.toFixed(3)),
+                    lng: Number(d.longitude.toFixed(3))
+                };
+            },
+            async () => {
+                const r = await fetch('https://ipapi.co/json/', { cache: 'no-store' });
+                if (!r.ok) return null;
+                const d = await r.json();
+                if (!d || typeof d.latitude !== 'number' || typeof d.longitude !== 'number') return null;
+                return {
+                    city: d.city || '',
+                    region: d.region || '',
+                    country: d.country_name || '',
+                    countryCode: d.country_code || '',
+                    lat: Number(d.latitude.toFixed(3)),
+                    lng: Number(d.longitude.toFixed(3))
+                };
+            }
+        ];
+
+        for (let i = 0; i < providers.length; i++) {
+            try {
+                const geo = await providers[i]();
+                if (geo) {
+                    try { sessionStorage.setItem('kerkapp_geo_sessie', JSON.stringify(geo)); } catch (e) {}
+                    return geo;
+                }
+            } catch (e) {}
+        }
+        return null;
+    }
+
+    function werkGebruikerLocatieOpAchtergrondBij(uid) {
+        if (!_db || !uid) return;
+        const deviceInfo = detecteerApparaatInfo();
+        haalGlobaleLocatieOp().then((geo) => {
+            const patch = { lastDevice: deviceInfo };
+            if (geo) patch.lastLocation = { ...geo, updatedAt: Date.now() };
+            getUsersDocRef().set({
+                users: { [uid]: patch }
+            }, { merge: true }).catch(() => {});
+        }).catch(() => {});
+    }
+
+    function werkApparaatLocatieOpAchtergrondBij(deviceId) {
+        if (!_db || !deviceId) return;
+        const deviceInfo = detecteerApparaatInfo();
+        haalGlobaleLocatieOp().then((geo) => {
+            const patch = { lastDevice: deviceInfo };
+            if (geo) patch.lastLocation = { ...geo, updatedAt: Date.now() };
+            getUsersDocRef().set({
+                trustedDevices: { [deviceId]: patch }
+            }, { merge: true }).catch(() => {});
+        }).catch(() => {});
+    }
+
+    function logMeeleesLocatieAnoniem() {
+        if (!_db) return;
+        try {
+            if (sessionStorage.getItem('kerkapp_meelees_geo_gelogd')) return;
+            sessionStorage.setItem('kerkapp_meelees_geo_gelogd', '1');
+        } catch (e) {}
+        haalGlobaleLocatieOp().then((geo) => {
+            if (!geo || !geo.city) return;
+            const key = `${geo.city}_${geo.countryCode || 'NL'}`.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40);
+            if (!key) return;
+            getUsersDocRef().set({
+                meeleesSteden: {
+                    [key]: {
+                        city: geo.city,
+                        region: geo.region || '',
+                        country: geo.country || '',
+                        lat: geo.lat,
+                        lng: geo.lng,
+                        count: firebase.firestore.FieldValue.increment(1),
+                        lastSeenAt: Date.now()
+                    }
+                }
+            }, { merge: true }).catch(() => {});
+        }).catch(() => {});
+    }
+
+    function laadLeafletBibliotheek() {
+        if (global.L && typeof global.L.map === 'function') return Promise.resolve(global.L);
+        if (_leafletLaadPromise) return _leafletLaadPromise;
+        _leafletLaadPromise = new Promise((resolve) => {
+            try {
+                if (!document.getElementById('leafletCssCdn')) {
+                    const link = document.createElement('link');
+                    link.id = 'leafletCssCdn';
+                    link.rel = 'stylesheet';
+                    link.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css';
+                    document.head.appendChild(link);
+                }
+                const script = document.createElement('script');
+                script.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js';
+                script.onload = () => resolve(global.L || null);
+                script.onerror = () => resolve(null);
+                document.head.appendChild(script);
+            } catch (e) {
+                resolve(null);
+            }
+        });
+        return _leafletLaadPromise;
+    }
 
     function genereerApparaatCode() {
         const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -307,6 +450,7 @@
                 bijgewerktOp: nu
             }, { merge: true });
             _laatsteLoginTouchUid = user.uid;
+            werkGebruikerLocatieOpAchtergrondBij(user.uid);
             if (isEersteBeheerder && typeof global.toonToast === 'function') {
                 global.toonToast('👑 Welkom! Je bent als Hoofdbeheerder ingesteld.', 'success');
             }
@@ -321,6 +465,7 @@
                 email: user.email || bestaand.email || '',
                 displayName: user.displayName || bestaand.displayName || 'Gebruiker',
                 photoURL: user.photoURL || bestaand.photoURL || '',
+                lastDevice: detecteerApparaatInfo(),
                 lastLoginAt: nu
             };
             getUsersDocRef().set({
@@ -328,6 +473,7 @@
                 users: { [user.uid]: bijgewerkt },
                 bijgewerktOp: nu
             }, { merge: true }).catch(() => {});
+            werkGebruikerLocatieOpAchtergrondBij(user.uid);
             return bijgewerkt;
         }
 
@@ -436,9 +582,10 @@
                     _laatsteDeviceTouchId = mijnId;
                     getUsersDocRef().set({
                         trustedDevices: {
-                            [mijnId]: { ...gevonden, lastSeenAt: Date.now() }
+                            [mijnId]: { ...gevonden, lastDevice: detecteerApparaatInfo(), lastSeenAt: Date.now() }
                         }
                     }, { merge: true }).catch(() => {});
+                    werkApparaatLocatieOpAchtergrondBij(mijnId);
                 }
                 if (typeof global.registreerBezoek === 'function') global.registreerBezoek();
                 resolveEenmalig(true);
@@ -924,73 +1071,288 @@
     async function laadAdminStatistiekenTab() {
         const container = document.getElementById('adminStatsInhoud');
         if (!container || !_db) return;
-        container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Statistieken berekenen...</p>';
+        container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Statistieken &amp; kaart laden...</p>';
 
         try {
-            const alleUsers = Object.values(_usersMap || {}).filter(Boolean);
+            const [litSnap, usersSnap, bezoekenSnap] = await Promise.all([
+                _db.collection('liturgieen').limit(250).get(),
+                getUsersDocRef().get().catch(() => null),
+                _db.collection('stats').doc('bezoeken').get().catch(() => null)
+            ]);
+
+            const usersDoc = (usersSnap && usersSnap.exists) ? (usersSnap.data() || {}) : {};
+            const alleUsers = Object.values(usersDoc.users || _usersMap || {}).filter(Boolean);
+            const alleDevices = Object.values(usersDoc.trustedDevices || _trustedDevicesMap || {}).filter(d => d && d.actief !== false);
+            const meeleesSteden = Object.values(usersDoc.meeleesSteden || {}).filter(s => s && typeof s.lat === 'number' && typeof s.lng === 'number');
+
             const actiefTeam = alleUsers.filter(u => u.status === 'approved').length;
             const wachtendTeam = alleUsers.filter(u => u.status === 'pending').length;
             const liederenAantal = global.liederenDatabase
                 ? Object.keys(global.liederenDatabase).filter(k => !k.startsWith('__')).length
                 : 0;
 
-            const snap = await _db.collection('liturgieen').limit(250).get();
             let archiefAantal = 0;
             let domineeAantal = 0;
             const perGemeente = {};
-
-            snap.forEach(doc => {
+            litSnap.forEach(doc => {
                 if (doc.id.startsWith('__') || doc.id.startsWith('sys_')) return;
                 const d = doc.data() || {};
                 if (d.bron === 'systeem_log' || d.bron === 'systeem_users') return;
-                if (d.bron === 'dominee') {
-                    domineeAantal++;
-                } else {
-                    archiefAantal++;
-                }
+                if (d.bron === 'dominee') domineeAantal++;
+                else archiefAantal++;
                 const gem = (d.gemeente || 'Onbekende gemeente').trim();
                 perGemeente[gem] = (perGemeente[gem] || 0) + 1;
+            });
+
+            // Bezoeken laatste 7 dagen uit stats/bezoeken
+            const bezoekenData = (bezoekenSnap && bezoekenSnap.exists) ? (bezoekenSnap.data() || {}) : {};
+            const totaalBezoeken = bezoekenData.totaal || 0;
+            const dagenMap = bezoekenData.dagen || {};
+            const laatste7Dagen = [];
+            for (let i = 6; i >= 0; i--) {
+                const dt = new Date(Date.now() - i * 86400000);
+                const iso = dt.toISOString().slice(0, 10);
+                const label = dt.toLocaleDateString('nl-NL', { weekday: 'short' }).replace('.', '');
+                laatste7Dagen.push({ iso, label, count: dagenMap[iso] || 0 });
+            }
+            const vandaagBezoeken = laatste7Dagen[6]?.count || 0;
+            const maxDag = Math.max(1, ...laatste7Dagen.map(d => d.count));
+
+            // Verzamel pins voor de topografische kaart + steden & apparaten telling
+            const pins = [];
+            const perStad = {};
+            const perPlatform = {};
+
+            alleUsers.forEach(u => {
+                if (u.lastDevice && u.lastDevice.platform) {
+                    perPlatform[u.lastDevice.platform] = (perPlatform[u.lastDevice.platform] || 0) + 1;
+                }
+                if (u.lastLocation && typeof u.lastLocation.lat === 'number' && typeof u.lastLocation.lng === 'number') {
+                    const stadLabel = [u.lastLocation.city, u.lastLocation.countryCode].filter(Boolean).join(', ') || 'Onbekend';
+                    perStad[stadLabel] = (perStad[stadLabel] || 0) + 1;
+                    pins.push({
+                        type: 'user',
+                        lat: u.lastLocation.lat,
+                        lng: u.lastLocation.lng,
+                        titel: u.displayName || 'Teamlid',
+                        sub: `${u.role === 'admin' ? '👑 Beheerder' : '🎛️ Beamerteam'} · ${stadLabel}`,
+                        extra: `${u.lastDevice ? (u.lastDevice.platform + ' · ' + u.lastDevice.browser + ' · ') : ''}laatst: ${formatDatumTijd(u.lastLoginAt)}`
+                    });
+                }
+            });
+
+            alleDevices.forEach(d => {
+                if (d.lastDevice && d.lastDevice.platform) {
+                    perPlatform[d.lastDevice.platform] = (perPlatform[d.lastDevice.platform] || 0) + 1;
+                }
+                if (d.lastLocation && typeof d.lastLocation.lat === 'number' && typeof d.lastLocation.lng === 'number') {
+                    const stadLabel = [d.lastLocation.city, d.lastLocation.countryCode].filter(Boolean).join(', ') || 'Onbekend';
+                    perStad[stadLabel] = (perStad[stadLabel] || 0) + 1;
+                    pins.push({
+                        type: 'device',
+                        lat: d.lastLocation.lat,
+                        lng: d.lastLocation.lng,
+                        titel: '🖥️ ' + (d.label || 'Kerk-computer'),
+                        sub: `Vertrouwd apparaat · ${stadLabel}`,
+                        extra: `${d.id}${d.lastSeenAt ? ' · laatst: ' + formatDatumTijd(d.lastSeenAt) : ''}`
+                    });
+                }
+            });
+
+            meeleesSteden.forEach(s => {
+                const stadLabel = [s.city, s.country].filter(Boolean).join(', ');
+                perStad[stadLabel] = (perStad[stadLabel] || 0) + (s.count || 1);
+                pins.push({
+                    type: 'meelees',
+                    lat: s.lat,
+                    lng: s.lng,
+                    titel: '📱 Meelezers in ' + (s.city || 'Onbekend'),
+                    sub: `${s.count || 1}× geopend via QR-code`,
+                    extra: `Laatst actief: ${formatDatumTijd(s.lastSeenAt)}`
+                });
             });
 
             const gemeenteRijen = Object.entries(perGemeente)
                 .sort((a, b) => b[1] - a[1])
                 .map(([gem, cnt]) => `
-                    <div class="flex items-center justify-between py-2 border-b border-gray-100 dark:border-white/10 last:border-0 text-xs">
+                    <div class="flex items-center justify-between py-1.5 border-b border-gray-100 dark:border-white/10 last:border-0 text-xs">
                         <span class="font-medium text-[#1D1D1F] dark:text-gray-200 truncate">⛪ ${esc(gem)}</span>
                         <span class="font-bold text-[#007AFF] bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 rounded-full text-[11px]">${cnt}</span>
                     </div>
                 `).join('');
 
+            const stadRijen = Object.entries(perStad)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 8)
+                .map(([stad, cnt]) => `
+                    <div class="flex items-center justify-between py-1.5 border-b border-gray-100 dark:border-white/10 last:border-0 text-xs">
+                        <span class="font-medium text-[#1D1D1F] dark:text-gray-200 truncate">📍 ${esc(stad)}</span>
+                        <span class="font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-full text-[11px]">${cnt}</span>
+                    </div>
+                `).join('');
+
+            const platformBadges = Object.entries(perPlatform)
+                .sort((a, b) => b[1] - a[1])
+                .map(([plat, cnt]) => `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-200">${esc(plat)}: <strong>${cnt}</strong></span>`)
+                .join('');
+
+            const grafiekBalken = laatste7Dagen.map(d => {
+                const pct = Math.max(8, Math.round((d.count / maxDag) * 100));
+                return `
+                    <div class="flex-1 flex flex-col items-center gap-1">
+                        <span class="text-[10px] font-mono text-gray-500 dark:text-gray-400">${d.count}</span>
+                        <div class="w-full h-16 bg-gray-100 dark:bg-white/10 rounded-lg flex items-end overflow-hidden p-0.5">
+                            <div class="w-full rounded-md bg-gradient-to-t from-[#007AFF] to-sky-400 transition-all" style="height:${pct}%"></div>
+                        </div>
+                        <span class="text-[10px] font-semibold text-gray-500 dark:text-gray-400 capitalize">${esc(d.label)}</span>
+                    </div>`;
+            }).join('');
+
             container.innerHTML = `
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div class="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40">
+                <!-- 1. Topografische Live-kaart -->
+                <div class="rounded-2xl overflow-hidden border border-gray-200/80 dark:border-white/10 bg-white dark:bg-[#2C2C2E] shadow-xs">
+                    <div class="px-3.5 py-2.5 border-b border-gray-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">🗺️ Topografische gebruikerskaart</div>
+                            <div class="text-[10px] text-gray-500 dark:text-gray-400">Globale stadslocatie van teamleden, kerk-pc's en meelezers (${pins.length} locaties)</div>
+                        </div>
+                        <div class="flex items-center gap-2 text-[10px] font-semibold">
+                            <span class="inline-flex items-center gap-1 text-[#007AFF]"><span class="w-2 h-2 rounded-full bg-[#007AFF]"></span>Team</span>
+                            <span class="inline-flex items-center gap-1 text-emerald-600"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Kerk-pc</span>
+                            <span class="inline-flex items-center gap-1 text-amber-600"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Meelezers</span>
+                            <button type="button" onclick="window.AuthAdmin?.zoomKaartOpNederland()" class="ml-1 px-2 py-0.5 rounded-lg bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-200 hover:bg-gray-200 cursor-pointer">🇳🇱 NL</button>
+                        </div>
+                    </div>
+                    <div id="adminGeoMapCanvas" class="w-full h-56 sm:h-64 bg-slate-100 dark:bg-slate-900 relative z-0"></div>
+                </div>
+
+                <!-- 2. KPI Kaarten -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mt-3">
+                    <div class="p-3 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40">
                         <div class="text-[11px] font-semibold text-blue-700 dark:text-blue-300">👥 Teamleden</div>
-                        <div class="text-2xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${actiefTeam}</div>
-                        <div class="text-[10px] text-gray-500 dark:text-gray-400">${wachtendTeam > 0 ? `${wachtendTeam} wachtend op goedkeuring` : 'Alle aanvragen verwerkt'}</div>
+                        <div class="text-xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${actiefTeam}</div>
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400">${wachtendTeam > 0 ? `${wachtendTeam} wachtend` : `${alleDevices.length} kerk-pc's`}</div>
                     </div>
-                    <div class="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40">
-                        <div class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">🎵 Liederenbibliotheek</div>
-                        <div class="text-2xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${liederenAantal}</div>
-                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Opgeslagen psalmen &amp; liederen</div>
+                    <div class="p-3 rounded-2xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-100 dark:border-sky-900/40">
+                        <div class="text-[11px] font-semibold text-sky-700 dark:text-sky-300">👀 Bezoeken</div>
+                        <div class="text-xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${totaalBezoeken.toLocaleString('nl-NL')}</div>
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Vandaag: ${vandaagBezoeken}</div>
                     </div>
-                    <div class="p-3.5 rounded-2xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/40">
-                        <div class="text-[11px] font-semibold text-purple-700 dark:text-purple-300">📂 Diensten in archief</div>
-                        <div class="text-2xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${archiefAantal}</div>
-                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Opgeslagen kerkdiensten</div>
+                    <div class="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40">
+                        <div class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">🎵 Liederen</div>
+                        <div class="text-xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${liederenAantal}</div>
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400">In bibliotheek</div>
                     </div>
-                    <div class="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/40">
-                        <div class="text-[11px] font-semibold text-amber-700 dark:text-amber-300">📖 Dominee-inzendingen</div>
-                        <div class="text-2xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${domineeAantal}</div>
-                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Via dominee-portaal ontvangen</div>
+                    <div class="p-3 rounded-2xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/40">
+                        <div class="text-[11px] font-semibold text-purple-700 dark:text-purple-300">📂 Archief</div>
+                        <div class="text-xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${archiefAantal}</div>
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Kerkdiensten</div>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/40">
+                        <div class="text-[11px] font-semibold text-amber-700 dark:text-amber-300">📖 Dominee</div>
+                        <div class="text-xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${domineeAantal}</div>
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Inzendingen</div>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-100 dark:border-teal-900/40">
+                        <div class="text-[11px] font-semibold text-teal-700 dark:text-teal-300">🖥️ Kerk-apparaten</div>
+                        <div class="text-xl font-bold text-[#1D1D1F] dark:text-white mt-0.5">${alleDevices.length}</div>
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Vertrouwde ID's</div>
                     </div>
                 </div>
+
+                <!-- 3. 7-daagse bezoekersgrafiek -->
                 <div class="mt-3 p-3.5 rounded-2xl bg-white dark:bg-[#2C2C2E] border border-gray-200/70 dark:border-white/10">
-                    <h4 class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Activiteit per gemeente (${Object.keys(perGemeente).length})</h4>
-                    ${gemeenteRijen || '<p class="text-xs text-gray-400">Nog geen diensten gevonden.</p>'}
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">📈 Bezoeken laatste 7 dagen</h4>
+                        <span class="text-[10px] text-gray-400">App &amp; meelezers</span>
+                    </div>
+                    <div class="flex items-end gap-2">${grafiekBalken}</div>
+                </div>
+
+                <!-- 4. Steden, Apparaten & Gemeenten -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                    <div class="p-3.5 rounded-2xl bg-white dark:bg-[#2C2C2E] border border-gray-200/70 dark:border-white/10">
+                        <h4 class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">📍 Plaatsen (${Object.keys(perStad).length})</h4>
+                        ${stadRijen || '<p class="text-xs text-gray-400">Nog geen locaties vastgelegd (verschijnt automatisch bij het volgende bezoek).</p>'}
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-white dark:bg-[#2C2C2E] border border-gray-200/70 dark:border-white/10 space-y-3">
+                        <div>
+                            <h4 class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">⛪ Diensten per gemeente</h4>
+                            ${gemeenteRijen || '<p class="text-xs text-gray-400">Nog geen diensten gevonden.</p>'}
+                        </div>
+                        ${platformBadges ? `<div class="pt-2 border-t border-gray-100 dark:border-white/10"><h4 class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1.5">📱 Apparaten</h4><div class="flex flex-wrap gap-1.5">${platformBadges}</div></div>` : ''}
+                    </div>
                 </div>
             `;
+
+            // Render interactieve topografische Leaflet-kaart
+            renderAdminKaart(pins);
         } catch (e) {
+            console.error('Statistieken fout:', e);
             container.innerHTML = '<p class="text-xs text-red-500 text-center py-6">Kon statistieken niet laden.</p>';
+        }
+    }
+
+    async function renderAdminKaart(pins) {
+        const mapEl = document.getElementById('adminGeoMapCanvas');
+        if (!mapEl) return;
+
+        if (_adminLeafletMap) {
+            try { _adminLeafletMap.remove(); } catch (e) {}
+            _adminLeafletMap = null;
+        }
+
+        const L = await laadLeafletBibliotheek();
+        if (!L) {
+            mapEl.innerHTML = '<div class="w-full h-full flex items-center justify-center text-xs text-gray-400 p-4 text-center">Kaart niet beschikbaar (offline). Zie het plaatsenoverzicht hieronder.</div>';
+            return;
+        }
+
+        const isDark = document.documentElement.classList.contains('dark');
+        const map = L.map(mapEl, { zoomControl: true, attributionControl: false }).setView([52.08, 5.12], 7);
+        _adminLeafletMap = map;
+
+        const tileUrl = isDark
+            ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+            : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+        L.tileLayer(tileUrl, { maxZoom: 18, subdomains: 'abcd' }).addTo(map);
+
+        const coords = [];
+        (pins || []).forEach(p => {
+            const color = p.type === 'device' ? '#10B981' : (p.type === 'meelees' ? '#F59E0B' : '#007AFF');
+            const radius = p.type === 'meelees' ? 9 : 8;
+            const marker = L.circleMarker([p.lat, p.lng], {
+                radius,
+                color: '#FFFFFF',
+                weight: 2,
+                fillColor: color,
+                fillOpacity: 0.92
+            }).addTo(map);
+            marker.bindPopup(
+                `<div style="font-family:system-ui,-apple-system,sans-serif;min-width:150px;">
+                    <div style="font-weight:700;font-size:12px;margin-bottom:2px;">${esc(p.titel)}</div>
+                    <div style="font-size:11px;color:#4B5563;">${esc(p.sub)}</div>
+                    <div style="font-size:10px;color:#9CA3AF;margin-top:2px;">${esc(p.extra)}</div>
+                </div>`
+            );
+            coords.push([p.lat, p.lng]);
+        });
+
+        setTimeout(() => {
+            try {
+                map.invalidateSize();
+                if (coords.length === 1) {
+                    map.setView(coords[0], 11);
+                } else if (coords.length > 1) {
+                    map.fitBounds(L.latLngBounds(coords).pad(0.25), { maxZoom: 12 });
+                }
+            } catch (e) {}
+        }, 120);
+    }
+
+    function zoomKaartOpNederland() {
+        if (_adminLeafletMap) {
+            try { _adminLeafletMap.setView([52.13, 5.29], 7); } catch (e) {}
         }
     }
 
@@ -1047,6 +1409,10 @@
             return _auth.signInAnonymously()
                 .then(() => {
                     if (typeof global.registreerBezoek === 'function') global.registreerBezoek();
+                    try {
+                        const p = new URLSearchParams(global.location.search);
+                        if (p.get('meelees')) logMeeleesLocatieAnoniem();
+                    } catch (e) {}
                     return true;
                 })
                 .catch((e) => {
@@ -1124,6 +1490,7 @@
         wisselAdminTab,
         laadAdminLogboekTab,
         laadAdminStatistiekenTab,
+        zoomKaartOpNederland,
         renderAdminApparatenTab,
         vertrouwHuidigApparaat,
         voegApparaatViaFormulierToe,

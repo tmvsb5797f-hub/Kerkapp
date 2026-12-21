@@ -1,7 +1,7 @@
 // Service worker voor Liturgie Assistent Pro.
 // Doel: de app laadt en werkt ook op wankele kerk-wifi. HTML is network-first
 // (zodat updates direct binnenkomen), statische bestanden zijn cache-first.
-const CACHE = 'liturgie-v92';
+const CACHE = 'liturgie-v93';
 const APP_SHELL = [
   './',
   './index.html',
@@ -41,7 +41,7 @@ self.addEventListener('activate', (e) => {
 const DYNAMISCH = [
   'firestore.googleapis.com', 'firebaseio.com', 'identitytoolkit.googleapis.com',
   'securetoken.googleapis.com', 'gemini-proxy.kerkapp.workers.dev', 'kerkdata.kerkapp.workers.dev', 'bolls.life',
-  'api.github.com', 'api.web3forms.com'
+  'api.github.com', 'api.web3forms.com', 'ipwho.is', 'ipapi.co', 'basemaps.cartocdn.com'
 ];
 
 function cachebaar(url) {
