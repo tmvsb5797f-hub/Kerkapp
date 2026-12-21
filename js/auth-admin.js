@@ -41,7 +41,16 @@
     let _laatsteDeviceTouchId = null;
     let _googleLoginBezig = false;
     let _actieveUsersListenerUid = null;
+    let _initResolve = null;
     let _adminLeafletMap = null;
+
+    function markeerAuthGereed() {
+        if (typeof _initResolve === 'function') {
+            const fn = _initResolve;
+            _initResolve = null;
+            fn(true);
+        }
+    }
     let _leafletLaadPromise = null;
 
     function detecteerApparaatInfo() {
@@ -505,10 +514,13 @@
     }
 
     function startUsersListener(user, onReadyResolve) {
+        if (typeof onReadyResolve === 'function' && !_initResolve) {
+            _initResolve = onReadyResolve;
+        }
         if (!user || !user.uid) return;
         if (_usersUnsub && _actieveUsersListenerUid === user.uid) {
-            if (_actiefProfiel && _actiefProfiel.status === 'approved' && typeof onReadyResolve === 'function') {
-                onReadyResolve(true);
+            if (_actiefProfiel && _actiefProfiel.status === 'approved') {
+                markeerAuthGereed();
             }
             return;
         }
@@ -517,14 +529,6 @@
             _usersUnsub = null;
         }
         _actieveUsersListenerUid = user.uid;
-
-        let opgelost = false;
-        const resolveEenmalig = (val) => {
-            if (!opgelost && typeof onReadyResolve === 'function') {
-                opgelost = true;
-                onReadyResolve(val);
-            }
-        };
 
         _usersUnsub = getUsersDocRef().onSnapshot(async (snap) => {
             const data = snap.exists ? (snap.data() || {}) : {};
@@ -544,7 +548,7 @@
                     toonGateStatus('hidden');
                     werkAccountHeaderUIBij();
                     if (typeof global.registreerBezoek === 'function') global.registreerBezoek();
-                    resolveEenmalig(true);
+                    markeerAuthGereed();
                 } else if (profiel.status === 'revoked') {
                     bewaarAuthCache(null);
                     werkAccountHeaderUIBij();
@@ -620,6 +624,7 @@
                     werkApparaatLocatieOpAchtergrondBij(mijnId);
                 }
                 if (typeof global.registreerBezoek === 'function') global.registreerBezoek();
+                markeerAuthGereed();
                 resolveEenmalig(true);
             } else {
                 if (_googleLoginBezig) return; // Laat lopende Google-login nooit overschrijven door anonieme check
@@ -701,6 +706,10 @@
                     if (typeof global.toonToast === 'function') global.toonToast(melding, 'info');
                 } else {
                     toonGateStatus('login', { error: melding });
+                    // Hervat live apparaat-check zodat een kerk-pc ook na een weggeklikte popup op afstand kan openen
+                    if (_auth.currentUser && _auth.currentUser.isAnonymous) {
+                        startVertrouwdApparaatListener();
+                    }
                 }
             })
             .finally(() => {
@@ -1522,7 +1531,8 @@
         }
 
         return new Promise((resolve) => {
-            if (gecachedProfiel) resolve(true);
+            _initResolve = resolve;
+            if (gecachedProfiel) markeerAuthGereed();
             _auth.onAuthStateChanged((user) => {
                 if (!user) {
                     if (_usersUnsub) { try { _usersUnsub(); } catch (e) {} _usersUnsub = null; }
