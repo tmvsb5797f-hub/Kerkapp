@@ -56,7 +56,12 @@
      */
     function extractVersNummersUitTitel(titel) {
         if (!titel || typeof titel !== 'string') return [];
-        const t = titel.trim();
+        // Strip eerste regel tussen haakjes (bijv. "(God, laat de koning...)") én berijming achteraan ("OB", "DNP")
+        const t = titel
+            .replace(/\s*\([^)]*[A-Za-z][^)]*\)\s*$/g, '')
+            .replace(/\s+(?:OB|DNP|NB|1773|LvdK|WK|LB)\b\.?\s*$/i, '')
+            .replace(/\s*\([^)]*[A-Za-z][^)]*\)\s*$/g, '')
+            .trim();
         let deel = '';
         const m1 = t.match(/(?:vers(?:en)?|vs\.?|couplet(?:ten)?)\s+([\d,\s\-–—en&t/moot]+)$/i);
         if (m1) {

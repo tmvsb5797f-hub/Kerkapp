@@ -614,5 +614,46 @@ test('Beheerder-dashboard bevat topografische kaart, 7-dagen grafiek, plaatsen- 
     assert.ok(authJs.includes('Bezoeken laatste 7 dagen') && authJs.includes('zoomKaartOpNederland'), '7-daagse bezoekersgrafiek of NL-zoomknop ontbreekt');
 });
 
+test('Bethelkerk praktijk-liturgieën (OB/DNP achteraan, haakjes-incipit, Schriftlezing | ... door een gemeentelid)', () => {
+    const bijbelRefMod = require(path.join(ROOT, 'js', 'bijbel-ref.js'));
+    const opts = {
+        expandeerLiedAfkorting: liederenEngine.expandeerLiedAfkorting,
+        extractVersNummers: liederenEngine.extractVersNummersUitTitel,
+        parseBijbelReferentie: bijbelRefMod.parseBijbelReferentie
+    };
+    const middag = [
+        'Zingen Psalm 24: 1 en 5 OB',
+        'Zingen: Psalm 45: 1 en 4 DNP',
+        'Schriftlezing Mattheüs 19:1-12',
+        'Zingen: Psalm 93: 1 en 4 OB',
+        'Zingen Weerklank 485: 1, 2, 3, 4 en 5',
+        'Zingen Weerklank 468: 1, 2 en 3'
+    ].join('\n');
+    const r1 = liturgieImport.parseLiturgieLokaal(middag, opts);
+    assert.strictEqual(r1.length, 6);
+    assert.deepStrictEqual(r1[0].verzen, [1, 5], 'Psalm 24: 1 en 5 OB moet verzen [1,5] herkennen');
+    assert.strictEqual(r1[1].titel, 'DNP Psalm 45', 'Psalm 45: 1 en 4 DNP moet DNP Psalm 45 worden');
+    assert.deepStrictEqual(r1[1].verzen, [1, 4], 'Psalm 45 DNP moet verzen [1,4] herkennen');
+    assert.strictEqual(r1[2].titel, 'Mattheüs 19:1-12 (HSV)');
+
+    const ochtend = [
+        'Zingen | DNP Psalm 72: 1, 2 en 7 (God, laat de koning goed regeren...)',
+        'Zingen | OB Psalm 19: 4 en 5 (Des Heeren wet nochtans...)',
+        'Schriftlezing | Matteüs 25: 1-13 door een gemeentelid',
+        'Zingen | OB Psalm 130: 1 en 3 (Uit diepten van ellenden...)',
+        'Zingen | Weerklank 591: 1, 2, 3 en 4 (Weet je wat de Heer nu van ons verwacht...)',
+        'Zingen | Weerklank 256: 1, 2 en 3 (Ontwaak nu, wie slaapt, zo spreekt God...)'
+    ].join('\n');
+    const r2 = liturgieImport.parseLiturgieLokaal(ochtend, opts);
+    assert.strictEqual(r2.length, 6);
+    assert.deepStrictEqual(r2[0].verzen, [1, 2, 7]);
+    assert.deepStrictEqual(r2[1].verzen, [4, 5]);
+    assert.strictEqual(r2[2].type, 'Schriftlezing');
+    assert.strictEqual(r2[2].titel, 'Mattheüs 25:1-13 (HSV)');
+    assert.deepStrictEqual(r2[3].verzen, [1, 3]);
+    assert.deepStrictEqual(r2[4].verzen, [1, 2, 3, 4]);
+    assert.deepStrictEqual(r2[5].verzen, [1, 2, 3]);
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

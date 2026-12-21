@@ -92,7 +92,9 @@
             : (typeof root.expandeerLiedAfkorting === 'function' ? root.expandeerLiedAfkorting : null);
         const extractVerzen = typeof opts.extractVersNummers === 'function'
             ? opts.extractVersNummers
-            : (typeof root.extractVersNummers === 'function' ? root.extractVersNummers : null);
+            : (typeof root.extractVersNummers === 'function'
+                ? root.extractVersNummers
+                : (typeof root.extractVersNummersUitTitel === 'function' ? root.extractVersNummersUitTitel : null));
 
         const boekAliasMap = [
             [/\b(?:gen|ge)\.?\s+(\d+\s*:\s*[\d,\-\sen]+)/i, 'Genesis'],
@@ -167,6 +169,10 @@
                     basis = expandeer(basis);
                 }
                 const rest = schoon.slice(liedMatch.index + liedMatch[0].length);
+                // Herken DNP ook als het achter de versnummers staat (bijv. "Psalm 45: 1 en 4 DNP")
+                if (/^Psalm\s+\d/i.test(basis) && !/^DNP\b/i.test(basis) && /\bDNP\b/i.test(rest)) {
+                    basis = 'DNP ' + basis;
+                }
                 const verzen = extractVerzen ? extractVerzen(rest || schoon) : [];
                 resultaten.push({ type: 'Zang', titel: basis, origineel: schoon, verzen });
                 continue;
@@ -177,7 +183,13 @@
                 ? opts.parseBijbelReferentie
                 : (root.BijbelRef && typeof root.BijbelRef.parseBijbelReferentie === 'function' ? root.BijbelRef.parseBijbelReferentie : null);
             if (bijbelParser) {
-                const bRes = bijbelParser(schoon);
+                // Strip voorvoegsels ("Schriftlezing | ", "1e lezing:") en achtervoegsels ("door een gemeentelid", "(HSV)")
+                const bijbelKandidaat = schoon
+                    .replace(/^(?:(?:\d+e\s+)?(?:schrift)?lezing|bijbellezing|bijbeltekst)\s*(?:[|:–—\-]\s*|\s+)/i, '')
+                    .replace(/\s+door\s+.+$/i, '')
+                    .replace(/\s*\([^)]*\)\s*$/g, '')
+                    .trim();
+                const bRes = bijbelParser(bijbelKandidaat || schoon);
                 if (bRes && bRes.geldig && bRes.genormaliseerd) {
                     resultaten.push({ type: 'Schriftlezing', titel: `${bRes.genormaliseerd} (HSV)`, origineel: schoon, verzen: [] });
                     continue;
