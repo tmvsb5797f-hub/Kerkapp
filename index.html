@@ -2723,8 +2723,12 @@
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
             </button>
         </div>
-        <div class="p-4 sm:p-5 overflow-y-auto">
-            <p class="text-xs text-gray-500 dark:text-gray-400 mb-3 leading-relaxed">Opgeslagen liturgieën voor deze gemeente. Klik op 'Laden' om er één terug te zetten. Foto's en QR-codes worden niet meegearchiveerd.</p>
+        <div class="p-4 sm:p-5 overflow-y-auto space-y-3">
+            <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">Opgeslagen liturgieën inclusief opmaak, posities, welkomstdia en Tikkie. Bij laden op een latere dag worden QR-codes automatisch vernieuwd.</p>
+            <div class="relative">
+                <input id="archiefZoekInput" type="text" oninput="window.filterArchiefLijst && window.filterArchiefLijst()" placeholder="Zoek op datum, voorganger of lied..." class="w-full bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-xl pl-8 pr-3 py-2 text-xs outline-none focus:border-[#007AFF]"/>
+                <span class="absolute left-2.5 top-2 text-gray-400 text-xs pointer-events-none">🔍</span>
+            </div>
             <div id="archiefLijst" class="flex flex-col gap-2"></div>
         </div>
     </div>
@@ -8713,7 +8717,24 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         }, 3500);
     }
 
-    window.slaLiturgieOp = async function(stil = false) {
+    // Sla een nog openstaande auto-archief timer direct op als het tabblad wordt verlaten
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && autoArchiefTimer && liturgieVolgorde && liturgieVolgorde.length > 0) {
+            clearTimeout(autoArchiefTimer);
+            autoArchiefTimer = null;
+            window.slaLiturgieOp(true);
+        }
+    });
+
+    let _laatsteArchiefHash = '';
+
+    function maakDienstSleutel(datumStr, voorgangerStr) {
+        const d = String(datumStr || '').trim().toLowerCase();
+        const v = String(voorgangerStr || '').trim().toLowerCase();
+        return `${d}||${v}`;
+    }
+
+    window.slaLiturgieOp = async function(stil = false, extraOpties = {}) {
         if (!liturgieVolgorde || liturgieVolgorde.length === 0) {
             if (!stil) window.toonToast("Nog niets om op te slaan.", "error");
             return;
@@ -8730,14 +8751,6 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         if (dEl && !dEl.value && datum) dEl.value = datum;
         if (vEl && !vEl.value && voorganger) vEl.value = voorganger;
 
-        // BEVEILIGING VOOR AUTO-ARCHIEF:
-        // Als auto-archief stil draait, maar datum én voorganger ontbreken allebei nog,
-        // overschrijf dan NOOIT een bestaand archief-document met lege velden!
-        if (stil && !datum && !voorganger) {
-            console.warn("Auto-archief overgeslagen: nog geen datum of voorganger bekend.");
-            return;
-        }
-
         const huidigeGem = window.getActieveGemeente ? window.getActieveGemeente() : STANDAARD_GEMEENTE;
         const welkomTitelVal = (document.getElementById('welkomTitelInput')?.value || 'Welkom').trim();
         const welkomGemVal = (document.getElementById('welkomGemeenteInput')?.value || huidigeGem).trim();
@@ -8748,12 +8761,41 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             : ((typeof genereerStandaardZangLijst === 'function') ? genereerStandaardZangLijst('afkorting') : []);
         const welkomToonQr = (typeof meeleesAan === 'function') ? meeleesAan() : true;
         const actieveTikkie = (typeof window.getActieveWeekTikkie === 'function') ? window.getActieveWeekTikkie() : null;
+        const bewerkerNaam = (window._actieveAccount && window._actieveAccount.displayName)
+            || (typeof window.getBeamerAfzenderLabel === 'function' ? window.getBeamerAfzenderLabel() : '');
+
+        const opmaakInstellingen = {
+            fontFace: (typeof getFont === 'function') ? getFont() : 'Arial',
+            fontSize: parseInt(document.getElementById('fontSizeSelect')?.value, 10) || 36,
+            linesPerSlide: document.getElementById('linesSelect')?.value || 'auto',
+            align: (typeof window.getAlign === 'function') ? window.getAlign() : 'center',
+            bold: Boolean(typeof window.isBold === 'function' && window.isBold()),
+            presentatieModus: (typeof isLivestream === 'function' && isLivestream()) ? 'livestream' : 'beamer',
+            toonVertalingDia: Boolean(typeof vertalingDiaAan === 'function' && vertalingDiaAan())
+        };
+
+        const opgeslagenItems = liturgieVoorOpslag();
+        const isGeexporteerd = Boolean(extraOpties && extraOpties.geexporteerd);
+
+        // Sla bij stil auto-archief over als er inhoudelijk niets gewijzigd is t.o.v. de laatste write
+        const payloadHash = JSON.stringify({
+            g: huidigeGem, d: datum, v: voorganger, it: opgeslagenItems,
+            wt: welkomTitelVal, wg: welkomGemVal, wtg: welkomToonGem, wtl: welkomToonLied, wl: welkomLiedLijst, wq: welkomToonQr,
+            op: opmaakInstellingen, tk: actieveTikkie?.url || '', ex: isGeexporteerd
+        });
+        if (stil && !isGeexporteerd && payloadHash === _laatsteArchiefHash && actiefArchiefDocId) {
+            updateAutoArchiefStatus("Gearchiveerd");
+            return;
+        }
 
         const payload = {
             gemeente: huidigeGem,
             datum: datum || 'Zonder datum',
             voorganger: voorganger || '',
-            items: liturgieVoorOpslag(),
+            dienstSleutel: maakDienstSleutel(datum, voorganger),
+            items: opgeslagenItems,
+            opmaak: opmaakInstellingen,
+            bewerktDoor: bewerkerNaam || '',
             welkomstdia: {
                 titel: welkomTitelVal,
                 gemeente: welkomGemVal,
@@ -8766,6 +8808,10 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             },
             opgeslagenOp: firebase.firestore.FieldValue.serverTimestamp()
         };
+        if (isGeexporteerd) {
+            payload.geexporteerd = true;
+            payload.geexporteerdOp = Date.now();
+        }
         if (actieveTikkie && actieveTikkie.url) {
             payload.weekTikkie = {
                 url: actieveTikkie.url,
@@ -8777,18 +8823,44 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         try {
             await authKlaar;
 
-            // Controleer of de huidige actieve archief-ID wel bij deze datum hoort
-            const opgArchiefDatum = localStorage.getItem('actiefArchiefDatum');
-            if (actiefArchiefDocId && opgArchiefDatum && datum && opgArchiefDatum !== datum) {
-                // Andere datum: maak een nieuw archief document zodat de vorige dienst intact blijft!
+            // Controleer of de huidige actieve archief-ID bij deze dienst hoort (datum + voorganger, zodat ochtend- en middagdienst elkaar nooit overschrijven!)
+            const opgArchiefDatum = localStorage.getItem('actiefArchiefDatum') || '';
+            const opgArchiefVoorganger = localStorage.getItem('actiefArchiefVoorganger') || '';
+            const datumVeranderd = Boolean(opgArchiefDatum && datum && opgArchiefDatum !== datum);
+            const werdZonderDatumNaarMetDatum = false; // Zonder datum -> datum invullen werkt juist hetzelfde kladje bij!
+            const hadDatumNuLeeg = Boolean(opgArchiefDatum && !datum);
+            const voorgangerVeranderd = Boolean(opgArchiefVoorganger && voorganger && opgArchiefVoorganger.toLowerCase() !== voorganger.toLowerCase());
+
+            if (actiefArchiefDocId && (datumVeranderd || voorgangerVeranderd || hadDatumNuLeeg)) {
                 let nieuwDocId = null;
                 try { nieuwDocId = db.collection("liturgieen").doc().id; } catch(e) { nieuwDocId = 'liturgie_' + Date.now(); }
                 actiefArchiefDocId = nieuwDocId;
                 try {
                     localStorage.setItem('actiefArchiefDocId', nieuwDocId);
-                    localStorage.setItem('actiefArchiefDatum', datum);
+                    if (datum) localStorage.setItem('actiefArchiefDatum', datum);
+                    else localStorage.removeItem('actiefArchiefDatum');
+                    if (voorganger) localStorage.setItem('actiefArchiefVoorganger', voorganger);
+                    else localStorage.removeItem('actiefArchiefVoorganger');
                     const slug = (typeof window.getActieveGemeenteSlug === 'function') ? window.getActieveGemeenteSlug() : 'bethel';
                     localStorage.removeItem(`actieveMeeleesMeta_${slug}`);
+                } catch (e) {}
+            }
+
+            // Deduplicatie over apparaten heen: als we nog geen actiefArchiefDocId hebben maar wel datum + voorganger,
+            // zoek of deze exacte dienst al bestaat voor deze gemeente en werk die bij i.p.v. een dubbele te maken.
+            if (!actiefArchiefDocId && datum && voorganger) {
+                try {
+                    const doelSleutel = maakDienstSleutel(datum, voorganger);
+                    const dupSnap = await db.collection("liturgieen").orderBy("opgeslagenOp", "desc").limit(35).get();
+                    dupSnap.forEach(doc => {
+                        if (actiefArchiefDocId || doc.id.startsWith('sys_') || doc.id.startsWith('__')) return;
+                        const dd = doc.data() || {};
+                        if (dd.bron === 'dominee' || dd.bron === 'systeem_log' || dd.bron === 'systeem_users' || dd.bron === 'systeem_brein') return;
+                        const docGem = (dd.gemeente || STANDAARD_GEMEENTE).toLowerCase().trim();
+                        if (docGem === huidigeGem.toLowerCase().trim() && maakDienstSleutel(dd.datum, dd.voorganger) === doelSleutel) {
+                            actiefArchiefDocId = doc.id;
+                        }
+                    });
                 } catch (e) {}
             }
 
@@ -8806,9 +8878,13 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 datum: datum || ''
             };
             await db.collection("liturgieen").doc(actiefArchiefDocId).set(payload, { merge: true });
+            _laatsteArchiefHash = payloadHash;
             try { 
                 localStorage.setItem('actiefArchiefDocId', actiefArchiefDocId);
                 if (datum) localStorage.setItem('actiefArchiefDatum', datum);
+                else localStorage.removeItem('actiefArchiefDatum');
+                if (voorganger) localStorage.setItem('actiefArchiefVoorganger', voorganger);
+                else localStorage.removeItem('actiefArchiefVoorganger');
             } catch (e) {}
             updateAutoArchiefStatus("Gearchiveerd");
             if (!stil) {
@@ -8820,10 +8896,99 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         }
     };
 
+    let _archiefItemsCache = [];
+
     window.openArchief = function() {
+        const zInp = document.getElementById('archiefZoekInput');
+        if (zInp) zInp.value = '';
         document.getElementById('archiefModal').classList.remove('hidden');
         laadArchiefLijst();
     };
+
+    window.filterArchiefLijst = function() {
+        renderArchiefKaarten(_archiefItemsCache);
+    };
+
+    function renderArchiefKaarten(items) {
+        const lijst = document.getElementById('archiefLijst');
+        if (!lijst) return;
+        const huidigeGem = window.getActieveGemeente ? window.getActieveGemeente() : STANDAARD_GEMEENTE;
+        const zoek = (document.getElementById('archiefZoekInput')?.value || '').trim().toLowerCase();
+
+        const gefilterd = zoek
+            ? items.filter(({ d }) => {
+                const liedTitels = (d.items || []).map(it => it.titel || '').join(' ');
+                const hooiberg = `${d.datum || ''} ${d.voorganger || ''} ${d.bewerktDoor || ''} ${liedTitels}`.toLowerCase();
+                return hooiberg.includes(zoek);
+            })
+            : items;
+
+        if (gefilterd.length === 0) {
+            lijst.innerHTML = zoek
+                ? `<p class="text-xs text-gray-400 text-center py-4">Geen resultaten voor "<strong>${escapeHtml(zoek)}</strong>".</p>`
+                : `<p class="text-xs text-gray-400 text-center py-4">Nog geen opgeslagen liturgieën voor <strong>${escapeHtml(huidigeGem)}</strong>.</p>`;
+            return;
+        }
+
+        lijst.innerHTML = '';
+        gefilterd.forEach(({ doc, d }) => {
+            const aantal = (d.items || []).length;
+            const op = d.opgeslagenOp && d.opgeslagenOp.toDate ? d.opgeslagenOp.toDate() : null;
+            const wanneer = op ? op.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) + ' ' + op.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : '';
+            const isGeexp = Boolean(d.geexporteerd);
+            const heeftTikkie = Boolean((d.weekTikkie && d.weekTikkie.url) || (d.items || []).some(it => it.type === 'QR'));
+            const eersteLied = (d.items || []).find(it => it.type === 'Zang' || it.type === 'Schriftlezing')?.titel || '';
+            const titelRegel = (d.datum && d.datum !== 'Zonder datum')
+                ? d.datum
+                : (eersteLied ? `Zonder datum · ${eersteLied}` : 'Zonder datum');
+            const isActiefDoc = (actiefArchiefDocId && actiefArchiefDocId === doc.id);
+
+            const badgesHtml = [
+                isGeexp ? '<span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">✓ Geëxporteerd</span>' : '<span class="px-1.5 py-0.5 rounded-md text-[9px] font-semibold bg-gray-200/80 text-gray-600 dark:bg-white/10 dark:text-gray-300">Klad</span>',
+                heeftTikkie ? '<span class="px-1.5 py-0.5 rounded-md text-[9px] font-semibold bg-blue-100/80 text-[#007AFF] dark:bg-blue-950/60 dark:text-blue-300">💳 Tikkie</span>' : '',
+                isActiefDoc ? '<span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">Actief</span>' : ''
+            ].filter(Boolean).join(' ');
+
+            const rij = document.createElement('div');
+            rij.className = 'bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.04] dark:border-white/10 rounded-xl px-3 py-2.5 flex items-center gap-3';
+            rij.innerHTML =
+                '<div class="flex-grow min-w-0">' +
+                    '<div class="flex items-center gap-1.5 flex-wrap">' +
+                        '<p class="text-[13px] font-semibold text-[#1D1D1F] dark:text-white truncate">' + escapeHtml(titelRegel) + '</p>' +
+                    '</div>' +
+                    '<div class="flex items-center gap-1 flex-wrap mt-1">' + badgesHtml + '</div>' +
+                    '<p class="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-1">' +
+                        escapeHtml(d.voorganger || '') + (d.voorganger ? ' · ' : '') + aantal + ' items' +
+                        (d.bewerktDoor ? ' · 👤 ' + escapeHtml(d.bewerktDoor) : '') +
+                        (wanneer ? ' · ' + wanneer : '') +
+                    '</p>' +
+                '</div>' +
+                '<button class="arch-laad text-[11px] font-semibold text-white bg-[#007AFF] hover:bg-blue-600 px-3 py-1.5 rounded-lg flex-shrink-0 cursor-pointer active:scale-95 transition-all">Laden</button>' +
+                '<button class="arch-del text-gray-400 hover:text-[#FF3B30] p-1 flex-shrink-0 cursor-pointer" title="Verwijder"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>';
+            rij.querySelector('.arch-laad').onclick = () => laadArchiefLiturgie(d, doc.id);
+            rij.querySelector('.arch-del').onclick = async () => {
+                const akkoord = await window.vraagBevestiging({
+                    icoon: '🗑️',
+                    titel: 'Opgeslagen liturgie verwijderen?',
+                    tekst: `Deze opgeslagen liturgie van ${huidigeGem} definitief uit het archief verwijderen?`,
+                    okTekst: 'Verwijderen',
+                    destructief: true
+                });
+                if (!akkoord) return;
+                if (actiefArchiefDocId === doc.id) {
+                    actiefArchiefDocId = null;
+                    try { 
+                        localStorage.removeItem('actiefArchiefDocId');
+                        localStorage.removeItem('actiefArchiefDatum');
+                        localStorage.removeItem('actiefArchiefVoorganger');
+                    } catch (e) {}
+                }
+                await doc.ref.delete().catch(() => {});
+                laadArchiefLijst();
+            };
+            lijst.appendChild(rij);
+        });
+    }
 
     async function laadArchiefLijst() {
         const lijst = document.getElementById('archiefLijst');
@@ -8833,59 +8998,19 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         
         lijst.innerHTML = '<p class="text-xs text-gray-400 text-center py-3">Laden...</p>';
         try {
-            const snap = await db.collection("liturgieen").orderBy("opgeslagenOp", "desc").limit(50).get();
+            const snap = await db.collection("liturgieen").orderBy("opgeslagenOp", "desc").limit(150).get();
             const gefilterd = [];
             snap.forEach(doc => {
                 const d = doc.data();
-                if (d.bron === 'dominee' || d.bron === 'systeem_log' || d.bron === 'systeem_users' || doc.id.startsWith('sys_') || doc.id === '__bibliotheek_log__') return; // Dominee-inzendingen, accounts & logboek horen niet in het gewone archief
-                // Backwards compatibility: documenten zonder 'gemeente' horen bij Bethelkerk Maassluis
+                if (d.bron === 'dominee' || d.bron === 'systeem_log' || d.bron === 'systeem_users' || d.bron === 'systeem_brein' || doc.id.startsWith('sys_') || doc.id === '__bibliotheek_log__') return;
                 const docGem = d.gemeente || STANDAARD_GEMEENTE;
                 const isWaste = (!d.datum || d.datum === 'Zonder datum') && !d.voorganger && (!d.items || d.items.length === 0);
                 if (!isWaste && docGem.toLowerCase().trim() === huidigeGem.toLowerCase().trim()) {
                     gefilterd.push({ doc, d });
                 }
             });
-
-            if (gefilterd.length === 0) {
-                lijst.innerHTML = `<p class="text-xs text-gray-400 text-center py-4">Nog geen opgeslagen liturgieën voor <strong>${escapeHtml(huidigeGem)}</strong>.</p>`;
-                return;
-            }
-            lijst.innerHTML = '';
-            gefilterd.forEach(({ doc, d }) => {
-                const aantal = (d.items || []).length;
-                const op = d.opgeslagenOp && d.opgeslagenOp.toDate ? d.opgeslagenOp.toDate() : null;
-                const wanneer = op ? op.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) + ' ' + op.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : '';
-                const rij = document.createElement('div');
-                rij.className = 'bg-[#F5F5F7] rounded-xl px-3 py-2.5 flex items-center gap-3';
-                rij.innerHTML =
-                    '<div class="flex-grow min-w-0">' +
-                        '<p class="text-[13px] font-semibold text-[#1D1D1F] truncate">' + escapeHtml(d.datum || 'Zonder datum') + '</p>' +
-                        '<p class="text-[10px] text-gray-400 truncate">' + escapeHtml(d.voorganger || '') + (d.voorganger ? ' · ' : '') + aantal + ' items' + (wanneer ? ' · ' + wanneer : '') + '</p>' +
-                    '</div>' +
-                    '<button class="arch-laad text-[11px] font-semibold text-white bg-[#007AFF] hover:bg-blue-600 px-3 py-1.5 rounded-lg flex-shrink-0">Laden</button>' +
-                    '<button class="arch-del text-gray-300 hover:text-[#FF3B30] p-1 flex-shrink-0" title="Verwijder"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button>';
-                rij.querySelector('.arch-laad').onclick = () => laadArchiefLiturgie(d, doc.id);
-                rij.querySelector('.arch-del').onclick = async () => {
-                    const akkoord = await window.vraagBevestiging({
-                        icoon: '🗑️',
-                        titel: 'Opgeslagen liturgie verwijderen?',
-                        tekst: `Deze opgeslagen liturgie van ${huidigeGem} definitief uit het archief verwijderen?`,
-                        okTekst: 'Verwijderen',
-                        destructief: true
-                    });
-                    if (!akkoord) return;
-                    if (actiefArchiefDocId === doc.id) {
-                        actiefArchiefDocId = null;
-                        try { 
-                            localStorage.removeItem('actiefArchiefDocId');
-                            localStorage.removeItem('actiefArchiefDatum');
-                        } catch (e) {}
-                    }
-                    await doc.ref.delete().catch(() => {});
-                    laadArchiefLijst();
-                };
-                lijst.appendChild(rij);
-            });
+            _archiefItemsCache = gefilterd;
+            renderArchiefKaarten(gefilterd);
         } catch (e) {
             console.error("Archief laden mislukt:", e);
             lijst.innerHTML = '<p class="text-xs text-[#FF3B30] text-center py-3">Kon archief niet laden.</p>';
@@ -8893,13 +9018,27 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
     }
 
     function laadArchiefLiturgie(data, docId = null) {
-        // Herstel Collecte QR-dia's automatisch vanuit opgeslagen qrUrl of weekTikkie; sla lege foto's zonder data over.
+        // 1. Bepaal of deze dienst van een eerdere dag is (zodat we automatisch een nieuwe Meelees-QR en actuele Collecte-QR kunnen invoegen)
+        const opDatum = data.opgeslagenOp && data.opgeslagenOp.toDate ? data.opgeslagenOp.toDate() : null;
+        const opDagIso = opDatum ? opDatum.toISOString().slice(0, 10) : '';
+        const vandaagIso = new Date().toISOString().slice(0, 10);
+        const isVanEerdereDag = Boolean(opDagIso && opDagIso !== vandaagIso);
+
+        // 2. Herstel Collecte QR-dia's — gebruik automatisch de NIEUWSTE actieve week-Tikkie als die er is (met behoud van positie & grootte!)
+        const actueleWeekTikkie = (typeof window.getActieveWeekTikkie === 'function') ? window.getActieveWeekTikkie() : null;
         const fallbackTikkieUrl = data.weekTikkie?.url || '';
         const fallbackTikkieOms = data.weekTikkie?.omschrijving || 'Kerk';
+        let tikkieQrVernieuwd = false;
+
         const items = (data.items || []).map(it => {
-            if (it.type === 'QR' && !it.tekst) {
-                const qrLink = it.qrUrl || fallbackTikkieUrl;
-                const qrOms = it.omschrijving || fallbackTikkieOms;
+            if (it.type === 'QR') {
+                const oudeLink = it.qrUrl || fallbackTikkieUrl;
+                const heeftNieuwereTikkie = Boolean(actueleWeekTikkie && actueleWeekTikkie.url && actueleWeekTikkie.url !== oudeLink);
+                const qrLink = heeftNieuwereTikkie ? actueleWeekTikkie.url : (oudeLink || (actueleWeekTikkie ? actueleWeekTikkie.url : ''));
+                const qrOms = heeftNieuwereTikkie
+                    ? (actueleWeekTikkie.omschrijving || it.omschrijving || fallbackTikkieOms)
+                    : (it.omschrijving || fallbackTikkieOms);
+                if (heeftNieuwereTikkie) tikkieQrVernieuwd = true;
                 if (qrLink && typeof window.maakTikkieQRDataURL === 'function') {
                     return Object.assign({}, it, {
                         qrUrl: qrLink,
@@ -8912,7 +9051,43 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         }).filter(it => !((it.type === 'Foto' || it.type === 'QR') && !it.tekst));
 
         liturgieVolgorde = items;
-        actiefArchiefDocId = docId || null;
+
+        // 3. Herstel dienst-opmaak (font, grootte, regels, uitlijning, vet, beamer/livestream, vertaal-dia)
+        if (data.opmaak && typeof data.opmaak === 'object') {
+            const op = data.opmaak;
+            const ffEl = document.getElementById('fontFaceSelect');
+            if (ffEl && op.fontFace) ffEl.value = op.fontFace;
+            const fsEl = document.getElementById('fontSizeSelect');
+            if (fsEl && op.fontSize) fsEl.value = String(op.fontSize);
+            const lsEl = document.getElementById('linesSelect');
+            if (lsEl && op.linesPerSlide) lsEl.value = String(op.linesPerSlide);
+            const alEl = document.getElementById('alignSelect');
+            if (alEl && op.align) {
+                alEl.value = op.align;
+                try { localStorage.setItem('tekstAlign', op.align); } catch (e) {}
+            }
+            if (typeof op.bold === 'boolean') {
+                try { localStorage.setItem('tekstBold', op.bold ? '1' : '0'); } catch (e) {}
+                if (typeof updateBoldKnopUI === 'function') updateBoldKnopUI();
+            }
+            if (op.presentatieModus && typeof window.zetPresentatieModus === 'function') {
+                window.zetPresentatieModus(op.presentatieModus === 'livestream');
+            }
+            if (typeof op.toonVertalingDia === 'boolean') {
+                try { localStorage.setItem('vertalingDiaAan', op.toonVertalingDia ? '1' : '0'); } catch (e) {}
+                const vtCb = document.getElementById('welkomToonVertalingDiaToggle');
+                if (vtCb) vtCb.checked = op.toonVertalingDia;
+            }
+        }
+
+        // 4. Meelees-QR: haal je een dienst van een EERDERE dag terug, maak dan direct een verse Meelees-QR ID aan!
+        let doelDocId = docId || null;
+        let meeleesQrVernieuwd = false;
+        if (isVanEerdereDag && docId) {
+            try { doelDocId = db.collection("liturgieen").doc().id; } catch (e) { doelDocId = 'liturgie_' + Date.now(); }
+            meeleesQrVernieuwd = true;
+        }
+        actiefArchiefDocId = doelDocId;
         const welkomData = data.welkomstdia || null;
         const datumVal = (data.datum && data.datum !== 'Zonder datum') ? data.datum : (welkomData?.datum || '');
         const voorgangerVal = data.voorganger || welkomData?.voorganger || '';
@@ -8920,14 +9095,18 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         const hersteldeThema = data.meeleesQr?.thema || (typeof window.getActiefMeeleesThema === 'function' ? window.getActiefMeeleesThema() : 'standaard');
 
         try {
-            if (docId) {
-                localStorage.setItem('actiefArchiefDocId', docId);
+            if (doelDocId) {
+                localStorage.setItem('actiefArchiefDocId', doelDocId);
                 if (datumVal) localStorage.setItem('actiefArchiefDatum', datumVal);
                 else localStorage.removeItem('actiefArchiefDatum');
-                const meeleesUrl = data.meeleesQr?.url || (getAppBaseUrl() + '?meelees=' + docId);
+                if (voorgangerVal) localStorage.setItem('actiefArchiefVoorganger', voorgangerVal);
+                else localStorage.removeItem('actiefArchiefVoorganger');
+                const meeleesUrl = meeleesQrVernieuwd
+                    ? (getAppBaseUrl() + '?meelees=' + doelDocId)
+                    : (data.meeleesQr?.url || (getAppBaseUrl() + '?meelees=' + doelDocId));
                 localStorage.setItem(`actieveMeeleesMeta_${slug}`, JSON.stringify({
-                    id: docId,
-                    archiefId: docId,
+                    id: doelDocId,
+                    archiefId: doelDocId,
                     url: meeleesUrl,
                     datum: datumVal,
                     voorganger: voorgangerVal,
@@ -8938,6 +9117,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             } else {
                 localStorage.removeItem('actiefArchiefDocId');
                 localStorage.removeItem('actiefArchiefDatum');
+                localStorage.removeItem('actiefArchiefVoorganger');
                 localStorage.removeItem(`actieveMeeleesMeta_${slug}`);
             }
             if (datumVal) localStorage.setItem('opgeslagenDienstDatum', datumVal);
@@ -8994,9 +9174,19 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         bewaarLiturgie();
         window.tekenVolgorde();
         if (typeof updateWelkomstdiaPreview === 'function') updateWelkomstdiaPreview();
+        if (meeleesQrVernieuwd && typeof window.maakMeeleesLink === 'function' && typeof meeleesAan === 'function' && meeleesAan()) {
+            window.maakMeeleesLink().then(() => {
+                if (typeof window.tekenSlidePreview === 'function') window.tekenSlidePreview();
+            }).catch(() => {});
+        }
         updateAutoArchiefStatus("Gearchiveerd");
         document.getElementById('archiefModal').classList.add('hidden');
-        window.toonToast("Liturgie, welkomstdia, datum en QR-code hersteld uit archief!", "success");
+
+        const vernieuwdDelen = [];
+        if (meeleesQrVernieuwd) vernieuwdDelen.push('nieuwe Meelees-QR');
+        if (tikkieQrVernieuwd) vernieuwdDelen.push('nieuwe Collecte-QR');
+        const extraMelding = vernieuwdDelen.length > 0 ? ` (${vernieuwdDelen.join(' + ')} automatisch ingevoegd!)` : '';
+        window.toonToast("Liturgie, posities, opmaak en Tikkie hersteld uit archief!" + extraMelding, "success");
     }
 
     // Auto-archief trigger bij wijzigen van datum of voorganger (met directe localStorage persistentie)
@@ -20241,7 +20431,7 @@ window.maakPowerPoint = async function(customOpties = null, forceExport = false,
         await pres.writeFile(pptBestandsnaam);
         window.toonToast("PowerPoint gereed & gearchiveerd!", "success");
         if (typeof window.slaLiturgieOp === 'function') {
-            window.slaLiturgieOp(true);
+            window.slaLiturgieOp(true, { geexporteerd: true });
         }
         setTimeout(() => { toonExportFeedback(); }, 1200);
     } catch(err) {

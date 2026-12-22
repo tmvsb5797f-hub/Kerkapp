@@ -697,5 +697,14 @@ test('Zelflerend Brein (js/leer-brein.js): leerregels, 👍/👎 feedback, Stap-
     assert.ok(html.includes('id="adminTabBreinBadge"'), 'Brein-tabblad badge ontbreekt');
 });
 
+test('Archief-upgrade: datum+voorganger scheiding, ook zonder datum opslaan, opmaak/posities/Tikkie, zoekbalk en automatische nieuwe QR op latere dag', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes('id="archiefZoekInput"') && html.includes('window.filterArchiefLijst = function()'), 'Zoekbalk in archief-modal ontbreekt');
+    assert.ok(html.includes('function maakDienstSleutel(datumStr, voorgangerStr)') && html.includes('voorgangerVeranderd'), 'Ochtend/middag scheiding op datum+voorganger ontbreekt');
+    assert.strictEqual(html.includes('if (stil && !datum && !voorganger)'), false, 'Liturgie zonder datum moet ook gewoon opgeslagen worden');
+    assert.ok(html.includes('opmaak: opmaakInstellingen') && html.includes('window.slaLiturgieOp(true, { geexporteerd: true })'), 'Dienst-opmaak of geëxporteerd-markering ontbreekt');
+    assert.ok(html.includes('const isVanEerdereDag = Boolean(opDagIso && opDagIso !== vandaagIso);') && html.includes('tikkieQrVernieuwd = true'), 'Automatische nieuwe Meelees-QR en Collecte-QR bij terughalen op latere dag ontbreken');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);
