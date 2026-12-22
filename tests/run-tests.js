@@ -764,5 +764,42 @@ test('Archief-upgrade: datum+voorganger scheiding, ook zonder datum opslaan, opm
     assert.ok(authJs.includes("gecached && gecached.uid === user.uid && gecached.status === 'approved'"), 'Offline Google-sessie moet behouden blijven bij Firestore-netwerkfout');
 });
 
+test('Seizoens-thema\'s Meelees-banner (js/seizoen-thema.js): Pasen-algoritme, feestdagen, 4 seizoenen en Auto-modus', () => {
+    const seizoen = require(path.join(ROOT, 'js', 'seizoen-thema.js'));
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const sw = fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8');
+
+    // Exacte paasdatums (2026 = 5 april, 2027 = 28 maart) en 1e Advent (2026 = 29 nov)
+    const pasen2026 = seizoen.berekenPasen(2026);
+    assert.strictEqual(pasen2026.getMonth(), 3);
+    assert.strictEqual(pasen2026.getDate(), 5);
+    const pasen2027 = seizoen.berekenPasen(2027);
+    assert.strictEqual(pasen2027.getMonth(), 2);
+    assert.strictEqual(pasen2027.getDate(), 28);
+    const adv2026 = seizoen.berekenEersteAdvent(2026);
+    assert.strictEqual(adv2026.getMonth(), 10);
+    assert.strictEqual(adv2026.getDate(), 29);
+
+    // Kerkelijke feestdagen + 4 jaargetijden op basis van Nederlandse dienstdatums
+    assert.strictEqual(seizoen.bepaalSeizoenThema('Zondag 20-12-2026').id, 'kerst');
+    assert.strictEqual(seizoen.bepaalSeizoenThema('Ochtend – Eerste Kerstdag').id, 'kerst');
+    assert.strictEqual(seizoen.bepaalSeizoenThema('Zondag 18-01-2026').id, 'winter');
+    assert.strictEqual(seizoen.bepaalSeizoenThema('Zondag 01-03-2026').id, 'lijdenstijd');
+    assert.strictEqual(seizoen.bepaalSeizoenThema('Zondag 05-04-2026').id, 'pasen');
+    assert.strictEqual(seizoen.bepaalSeizoenThema('Zondag 26-04-2026').id, 'lente');
+    assert.strictEqual(seizoen.bepaalSeizoenThema('14 mei 2026').id, 'hemelvaart');
+    assert.strictEqual(seizoen.bepaalSeizoenThema('24 mei 2026').id, 'pinksteren');
+    assert.strictEqual(seizoen.bepaalSeizoenThema('Zondag 19-07-2026').id, 'zomer');
+    assert.strictEqual(seizoen.bepaalSeizoenThema('Zondag 18-10-2026').id, 'herfst');
+
+    // UI-integratie in index.html + APP_SHELL in service-worker.js
+    assert.ok(html.includes('<script src="js/seizoen-thema.js"></script>'), 'seizoen-thema.js moet geladen worden in index.html');
+    assert.ok(sw.includes('./js/seizoen-thema.js'), 'seizoen-thema.js moet in service-worker APP_SHELL staan');
+    ['lente', 'zomer', 'herfst', 'winter'].forEach(t => {
+        assert.ok(html.includes(`if (t === '${t}')`), `SVG banner voor seizoen ${t} ontbreekt`);
+    });
+    assert.ok(html.includes('id = \'meeleesThemaAutoBtn\'') || html.includes("autoBtn.id = 'meeleesThemaAutoBtn'"), 'Automatisch (seizoen) knop ontbreekt');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);
