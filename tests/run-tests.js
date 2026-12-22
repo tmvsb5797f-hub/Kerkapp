@@ -801,5 +801,13 @@ test('Seizoens-thema\'s Meelees-banner (js/seizoen-thema.js): Pasen-algoritme, f
     assert.ok(html.includes('id = \'meeleesThemaAutoBtn\'') || html.includes("autoBtn.id = 'meeleesThemaAutoBtn'"), 'Automatisch (seizoen) knop ontbreekt');
 });
 
+test('PowerPoint OOXML-veiligheid: geen slide.background = { data } corruptie (hersteld-melding & witte dia 2)', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.strictEqual(/\.background\s*=\s*\{\s*data\s*:/.test(html), false, 'slide.background = { data } mag niet gebruikt worden (veroorzaakt PowerPoint "hersteld" melding)');
+    assert.ok(html.includes('vertalingSlide.addImage({ data: vertalingData, x: 0, y: 0, w: SLIDE_W, h: SLIDE_H })'), 'Vertaling-dia moet via addImage geplaatst worden');
+    assert.ok(html.includes("sizing: { type: 'contain', w: SLIDE_W, h: SLIDE_H }"), 'Foto-dia sizing moet expliciete w en h bevatten');
+    assert.ok(html.includes('diaTitel = diaTitel.charAt(0).toUpperCase() + diaTitel.slice(1)'), 'Dia-titels moeten met een hoofdletter starten');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);
