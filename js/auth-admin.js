@@ -8,6 +8,7 @@
     const BIBLIOTHEEK_LOG_DOC_ID = 'sys_bibliotheek_log';
     const DEVICE_ID_STORAGE_KEY = 'kerkapp_device_uid';
     const AUTH_CACHE_KEY = 'kerkapp_auth_cache';
+    const WEB3FORMS_ACCESS_KEY = 'da56e2ee-c688-47b5-81fd-dbdb65d92201';
     let _auth = null;
 
     function bewaarAuthCache(profiel) {
@@ -43,6 +44,156 @@
     let _actieveUsersListenerUid = null;
     let _initResolve = null;
     let _adminLeafletMap = null;
+    let _eersteAdminSnapshotGehad = false;
+    const _gezienePendingUids = new Set();
+    const _weggeklikteBannerUids = new Set();
+
+    function stuurNieuweAanvraagEmail(profiel) {
+        if (!profiel || typeof fetch !== 'function') return;
+        const dev = detecteerApparaatInfo();
+        const appUrl = (global.location && global.location.origin)
+            ? (global.location.origin + (global.location.pathname || '/'))
+            : 'https://tmvsb5797f-hub.github.io/Kerkapp/';
+        fetch('https://api.web3forms.com/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({
+                access_key: WEB3FORMS_ACCESS_KEY,
+                subject: `🔔 Nieuwe toegangsaanvraag — ${profiel.displayName || profiel.email || 'Nieuwe gebruiker'} (Liturgie Assistent)`,
+                from_name: 'Liturgie Assistent',
+                message: [
+                    'Er heeft iemand ingelogd met Google en wacht op goedkeuring:',
+                    '',
+                    `Naam: ${profiel.displayName || 'Onbekend'}`,
+                    `E-mail: ${profiel.email || 'Onbekend'}`,
+                    `Tijdstip: ${formatDatumTijd(profiel.createdAt || Date.now())}`,
+                    `Apparaat: ${dev.platform} (${dev.browser})`,
+                    '',
+                    'Open de app en ga naar 👑 Beheer → 👥 Team om goed te keuren:',
+                    appUrl
+                ].join('\n')
+            })
+        }).catch(() => {});
+    }
+
+    function toonBrowserNotificatieVoorAanvraag(wachtendeGebruiker) {
+        if (!wachtendeGebruiker || typeof global.Notification === 'undefined') return;
+        if (global.Notification.permission !== 'granted') return;
+        try {
+            const n = new global.Notification('🔔 Nieuwe toegangsaanvraag — Liturgie Assistent', {
+                body: `${wachtendeGebruiker.displayName || 'Nieuwe gebruiker'} (${wachtendeGebruiker.email || ''}) wacht op goedkeuring.`,
+                tag: 'kerkapp-pending-' + (wachtendeGebruiker.uid || 'new')
+            });
+            n.onclick = () => {
+                try { global.focus(); } catch (e) {}
+                openAdminDashboard('team');
+                n.close();
+            };
+        } catch (e) {}
+    }
+
+    async function vraagBrowserMeldingenAan() {
+        if (typeof global.Notification === 'undefined') {
+            if (typeof global.toonToast === 'function') {
+                global.toonToast('Je browser ondersteunt geen systeemmeldingen; je ontvangt wel altijd e-mail + in-app meldingen.', 'info');
+            }
+            return;
+        }
+        try {
+            const perm = await global.Notification.requestPermission();
+            if (perm === 'granted') {
+                if (typeof global.toonToast === 'function') {
+                    global.toonToast('🔔 Browsermeldingen staan aan! Je krijgt nu direct een melding bij nieuwe aanvragen.', 'success');
+                }
+            } else {
+                if (typeof global.toonToast === 'function') {
+                    global.toonToast('Browsermeldingen zijn niet toegestaan. E-mail en in-app meldingen werken wel gewoon.', 'info');
+                }
+            }
+            renderAdminTeamTab();
+        } catch (e) {}
+    }
+
+    function sluitAdminPendingBanner() {
+        Object.values(_usersMap || {}).forEach(u => {
+            if (u && u.status === 'pending' && u.uid) _weggeklikteBannerUids.add(u.uid);
+        });
+        const banner = document.getElementById('adminPendingAlertBanner');
+        if (banner) {
+            banner.classList.add('hidden');
+            banner.classList.remove('flex');
+        }
+    }
+
+    function werkAdminPendingMeldingenBij(usersObj) {
+        const banner = document.getElementById('adminPendingAlertBanner');
+        if (!isHuidigeGebruikerAdmin()) {
+            if (banner) {
+                banner.classList.add('hidden');
+                banner.classList.remove('flex');
+            }
+            return;
+        }
+
+        const wachtend = Object.values(usersObj || {})
+            .filter(u => u && u.status === 'pending')
+            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+        const nieuweAanvragen = [];
+        wachtend.forEach(u => {
+            if (u.uid && !_gezienePendingUids.has(u.uid)) {
+                _gezienePendingUids.add(u.uid);
+                if (_eersteAdminSnapshotGehad) {
+                    nieuweAanvragen.push(u);
+                    _weggeklikteBannerUids.delete(u.uid);
+                }
+            }
+        });
+        _eersteAdminSnapshotGehad = true;
+
+        if (nieuweAanvragen.length > 0) {
+            const eersteNieuwe = nieuweAanvragen[0];
+            if (typeof global.toonToast === 'function') {
+                global.toonToast(`🔔 Nieuwe toegangsaanvraag van ${eersteNieuwe.displayName || eersteNieuwe.email || 'nieuwe gebruiker'}!`, 'info');
+            }
+            toonBrowserNotificatieVoorAanvraag(eersteNieuwe);
+        }
+
+        if (!banner) return;
+        const zichtbare = wachtend.filter(u => !_weggeklikteBannerUids.has(u.uid));
+        if (zichtbare.length === 0) {
+            banner.classList.add('hidden');
+            banner.classList.remove('flex');
+            return;
+        }
+
+        const top = zichtbare[0];
+        const titelEl = document.getElementById('adminPendingBannerTitel');
+        const subEl = document.getElementById('adminPendingBannerSub');
+        const approveBtn = document.getElementById('adminPendingBannerApproveBtn');
+        if (titelEl) {
+            titelEl.textContent = zichtbare.length === 1
+                ? `🔔 ${top.displayName || 'Nieuwe gebruiker'} wil toegang`
+                : `🔔 ${zichtbare.length} nieuwe toegangsaanvragen`;
+        }
+        if (subEl) {
+            subEl.textContent = zichtbare.length === 1
+                ? (top.email || 'Wacht op goedkeuring')
+                : `O.a. ${top.displayName || top.email || 'gebruiker'} — klik om goed te keuren`;
+        }
+        if (approveBtn) {
+            if (zichtbare.length === 1 && top.uid) {
+                approveBtn.classList.remove('hidden');
+                approveBtn.onclick = () => {
+                    wijzigGebruikerStatusOfRol(top.uid, { status: 'approved', role: 'beamer' }, `✓ ${top.displayName || 'Teamlid'} goedgekeurd!`);
+                };
+            } else {
+                approveBtn.classList.add('hidden');
+            }
+        }
+        banner.classList.remove('hidden');
+        banner.classList.add('flex');
+    }
 
     function markeerAuthGereed() {
         if (typeof _initResolve === 'function') {
@@ -474,6 +625,7 @@
                 photoURL: user.photoURL || '',
                 role: isEersteBeheerder ? 'admin' : 'beamer',
                 status: isEersteBeheerder ? 'approved' : 'pending',
+                notificatieVerstuurdOp: isEersteBeheerder ? null : nu,
                 createdAt: nu,
                 lastLoginAt: nu
             };
@@ -484,6 +636,9 @@
             }, { merge: true });
             _laatsteLoginTouchUid = user.uid;
             werkGebruikerLocatieOpAchtergrondBij(user.uid);
+            if (!isEersteBeheerder) {
+                stuurNieuweAanvraagEmail(nieuwProfiel);
+            }
             if (isEersteBeheerder && typeof global.toonToast === 'function') {
                 global.toonToast('👑 Welkom! Je bent als Hoofdbeheerder ingesteld.', 'success');
             }
@@ -547,6 +702,7 @@
                     bewaarAuthCache(profiel);
                     toonGateStatus('hidden');
                     werkAccountHeaderUIBij();
+                    werkAdminPendingMeldingenBij(_usersMap);
                     if (typeof global.registreerBezoek === 'function') global.registreerBezoek();
                     markeerAuthGereed();
                 } else if (profiel.status === 'revoked') {
@@ -1002,10 +1158,18 @@
 
         let html = '';
 
-        // 1. Openstaande aanvragen
+        // 1. Openstaande aanvragen + Browsermeldingen knop
+        const notifStatus = (typeof global.Notification !== 'undefined') ? global.Notification.permission : 'unsupported';
+        const notifKnopHtml = notifStatus === 'granted'
+            ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40">🔔 Meldingen aan (e-mail + browser)</span>`
+            : (notifStatus === 'unsupported'
+                ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-[#007AFF] border border-blue-200/60">📧 E-mail + in-app meldingen aan</span>`
+                : `<button type="button" onclick="window.AuthAdmin?.vraagBrowserMeldingenAan()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/50 hover:bg-blue-100 cursor-pointer active:scale-95 transition-all">🔔 Browsermeldingen aanzetten</button>`);
+
         html += `<div class="space-y-2">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">⏳ Wachtend op goedkeuring (${wachtend.length})</h4>
+                ${notifKnopHtml}
             </div>`;
         if (wachtend.length === 0) {
             html += `<p class="text-xs text-gray-400 bg-gray-50 dark:bg-white/5 rounded-xl px-3.5 py-2.5 border border-gray-100 dark:border-white/10">Geen openstaande toegangsaanvragen.</p>`;
@@ -1592,6 +1756,8 @@
         verwijderVertrouwdApparaat,
         openAccountMenu,
         sluitAccountMenu,
+        vraagBrowserMeldingenAan,
+        sluitAdminPendingBanner,
         goedkeuren: (uid, role) => wijzigGebruikerStatusOfRol(uid, { status: 'approved', role: role || 'beamer' }, '✓ Teamlid goedgekeurd!'),
         zetRol: (uid, role) => wijzigGebruikerStatusOfRol(uid, { role }, role === 'admin' ? '👑 Rol gewijzigd naar Beheerder' : 'Rol gewijzigd naar Beamerteam'),
         intrekken: (uid) => wijzigGebruikerStatusOfRol(uid, { status: 'revoked' }, 'Toegang ingetrokken.')
