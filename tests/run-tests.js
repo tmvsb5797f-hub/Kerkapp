@@ -678,6 +678,48 @@ test('Bethelkerk praktijk-liturgieën (OB/DNP achteraan, haakjes-incipit, Schrif
     assert.deepStrictEqual(r3[5].verzen, [2]);
     assert.strictEqual(r3[6].titel, 'Weerklank Lied 497');
     assert.deepStrictEqual(r3[6].verzen, []);
+
+    // Eerste Kerstdag praktijk-liturgie: "Schriftlezing 1: Mattheus" (zonder trema), twee Bijbelboeken met "&", en Lw/Ps
+    const kerst = [
+        'Ochtend – Eerste Kerstdag',
+        'welkom en mededelingen van de kerkenraad door de ouderling van dienst',
+        'Zingen Lw 129',
+        'Stil gebed',
+        'Votum en groet',
+        'Zingen Lw 131:1,4',
+        'Wet van de Heere en samenvatting',
+        'Zingen Lw 75:1',
+        'Gebed',
+        'Schriftlezing 1: Mattheus 1:18-25',
+        'Zingen Lw 458:1',
+        'Schriftlezing 2: Johannes 3:16-17 & 1 Johannes 4:7-10',
+        'Zingen Lw 564',
+        "Verkondiging 'Kerst = Gods liefde'",
+        'Zingen Lw 455:1,4',
+        'Dankgebed',
+        'Collecte',
+        'Zingen Ps 116:1',
+        'Zegen'
+    ].join('\n');
+    const rKerst = liturgieImport.parseLiturgieLokaal(kerst, opts);
+    assert.strictEqual(rKerst.length, 10, `Verwacht 10 items uit Kerst-liturgie, kreeg ${rKerst.length}`);
+    assert.strictEqual(rKerst[0].titel, 'Weerklank Lied 129');
+    assert.strictEqual(rKerst[1].titel, 'Weerklank Lied 131');
+    assert.deepStrictEqual(rKerst[1].verzen, [1, 4]);
+    assert.strictEqual(rKerst[2].titel, 'Weerklank Lied 75');
+    assert.deepStrictEqual(rKerst[2].verzen, [1]);
+    assert.strictEqual(rKerst[3].type, 'Schriftlezing');
+    assert.strictEqual(rKerst[3].titel, 'Mattheüs 1:18-25 (HSV)');
+    assert.strictEqual(rKerst[4].titel, 'Weerklank Lied 458');
+    assert.strictEqual(rKerst[5].type, 'Schriftlezing');
+    assert.strictEqual(rKerst[5].titel, 'Johannes 3:16-17 (HSV)');
+    assert.strictEqual(rKerst[6].type, 'Schriftlezing');
+    assert.strictEqual(rKerst[6].titel, '1 Johannes 4:7-10 (HSV)');
+    assert.strictEqual(rKerst[7].titel, 'Weerklank Lied 564');
+    assert.strictEqual(rKerst[8].titel, 'Weerklank Lied 455');
+    assert.deepStrictEqual(rKerst[8].verzen, [1, 4]);
+    assert.strictEqual(rKerst[9].titel, 'Psalm 116');
+    assert.deepStrictEqual(rKerst[9].verzen, [1]);
 });
 
 test('Zelflerend Brein (js/leer-brein.js): leerregels, 👍/👎 feedback, Stap-2 correcties en 🧠 Brein tabblad', () => {

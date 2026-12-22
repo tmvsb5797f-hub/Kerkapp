@@ -182,65 +182,82 @@
             const bijbelParser = typeof opts.parseBijbelReferentie === 'function'
                 ? opts.parseBijbelReferentie
                 : (root.BijbelRef && typeof root.BijbelRef.parseBijbelReferentie === 'function' ? root.BijbelRef.parseBijbelReferentie : null);
-            if (bijbelParser) {
-                // Strip voorvoegsels ("Schriftlezing | ", "1e lezing:") en achtervoegsels ("door een gemeentelid", "(HSV)")
-                const bijbelKandidaat = schoon
-                    .replace(/^(?:(?:\d+e\s+)?(?:schrift)?lezing|bijbellezing|bijbeltekst)\s*(?:[|:–—\-]\s*|\s+)/i, '')
-                    .replace(/\s+door\s+.+$/i, '')
-                    .replace(/\s*\([^)]*\)\s*$/g, '')
-                    .trim();
+            // Strip voorvoegsels ("Schriftlezing | ", "Schriftlezing 1:", "1e lezing:") en achtervoegsels ("door een gemeentelid", "(HSV)")
+            const bijbelKandidaatVol = schoon
+                .replace(/^(?:(?:\d+e\s+)?(?:schrift)?lezing|bijbellezing|bijbeltekst)(?:\s+\d+)?\s*(?:[|:–—\-]\s*|\s+)/i, '')
+                .replace(/\s+door\s+.+$/i, '')
+                .replace(/\s*\([^)]*\)\s*$/g, '')
+                .trim();
 
-                // Samengestelde meervoudige hoofdstuk-lezing op één regel (bijv. "Handelingen 3:1-10, 4:1-4 en 29-31")
-                const multiHoofdstukMatch = bijbelKandidaat.match(/^([1-3]?\s*[A-Za-z\u00C0-\u017E.\s]+?)\s+(\d+\s*:\s*.+,\s*\d+\s*:\s*.+)$/);
-                if (multiHoofdstukMatch) {
-                    const boekDeel = multiHoofdstukMatch[1].trim();
-                    const restDeel = multiHoofdstukMatch[2].trim();
-                    const hoofdstukDelen = restDeel.split(/(?:,\s*|\s+en\s+)(?=\d+\s*:)/i).map(s => s.trim()).filter(Boolean);
-                    let toegevoegd = 0;
-                    for (const hd of hoofdstukDelen) {
-                        const hMatch = hd.match(/^(\d+)\s*:\s*(.+)$/);
-                        if (!hMatch) continue;
-                        const hNr = hMatch[1];
-                        const versGroepen = hMatch[2].split(/(?:,\s*|\s+en\s+)/i).map(s => s.trim()).filter(Boolean);
-                        for (const vg of versGroepen) {
-                            const subRes = bijbelParser(`${boekDeel} ${hNr}:${vg}`);
-                            if (subRes && subRes.geldig && subRes.genormaliseerd) {
-                                resultaten.push({ type: 'Schriftlezing', titel: `${subRes.genormaliseerd} (HSV)`, origineel: schoon, verzen: [] });
-                                toegevoegd++;
+            // Splits meerdere losse Bijbelboeken op één regel (bijv. "Johannes 3:16-17 & 1 Johannes 4:7-10")
+            const losseBijbelDelen = (bijbelKandidaatVol || schoon)
+                .split(/\s*(?:&|\+|\ben\b)\s*(?=(?:[1-3]\s*)?[A-Za-z\u00C0-\u017E]{2,}\.?\s+\d+\s*:)/i)
+                .map(s => s.trim())
+                .filter(Boolean);
+
+            if (bijbelParser) {
+                let bijbelGevonden = 0;
+                for (const bijbelKandidaat of losseBijbelDelen) {
+                    // Samengestelde meervoudige hoofdstuk-lezing op één regel (bijv. "Handelingen 3:1-10, 4:1-4 en 29-31")
+                    const multiHoofdstukMatch = bijbelKandidaat.match(/^([1-3]?\s*[A-Za-z\u00C0-\u017E.\s]+?)\s+(\d+\s*:\s*.+,\s*\d+\s*:\s*.+)$/);
+                    if (multiHoofdstukMatch) {
+                        const boekDeel = multiHoofdstukMatch[1].trim();
+                        const restDeel = multiHoofdstukMatch[2].trim();
+                        const hoofdstukDelen = restDeel.split(/(?:,\s*|\s+en\s+)(?=\d+\s*:)/i).map(s => s.trim()).filter(Boolean);
+                        let toegevoegd = 0;
+                        for (const hd of hoofdstukDelen) {
+                            const hMatch = hd.match(/^(\d+)\s*:\s*(.+)$/);
+                            if (!hMatch) continue;
+                            const hNr = hMatch[1];
+                            const versGroepen = hMatch[2].split(/(?:,\s*|\s+en\s+)/i).map(s => s.trim()).filter(Boolean);
+                            for (const vg of versGroepen) {
+                                const subRes = bijbelParser(`${boekDeel} ${hNr}:${vg}`);
+                                if (subRes && subRes.geldig && subRes.genormaliseerd) {
+                                    resultaten.push({ type: 'Schriftlezing', titel: `${subRes.genormaliseerd} (HSV)`, origineel: schoon, verzen: [] });
+                                    toegevoegd++;
+                                    bijbelGevonden++;
+                                }
                             }
                         }
+                        if (toegevoegd > 0) continue;
                     }
-                    if (toegevoegd > 0) continue;
-                }
 
-                const bRes = bijbelParser(bijbelKandidaat || schoon);
-                if (bRes && bRes.geldig && bRes.genormaliseerd) {
-                    resultaten.push({ type: 'Schriftlezing', titel: `${bRes.genormaliseerd} (HSV)`, origineel: schoon, verzen: [] });
-                    continue;
+                    const bRes = bijbelParser(bijbelKandidaat);
+                    if (bRes && bRes.geldig && bRes.genormaliseerd) {
+                        resultaten.push({ type: 'Schriftlezing', titel: `${bRes.genormaliseerd} (HSV)`, origineel: schoon, verzen: [] });
+                        bijbelGevonden++;
+                    }
                 }
+                if (bijbelGevonden > 0) continue;
             }
 
-            for (const boek of volleBoeken) {
-                const esc = boek.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                const re = new RegExp(`\\b${esc}\\s+(\\d+\\s*:\\s*[\\d,\\-\\sen]+)`, 'i');
-                const m = schoon.match(re);
-                if (m) {
-                    const ref = m[1].replace(/\s+/g, ' ').replace(/\s*:\s*/, ':').trim();
-                    resultaten.push({ type: 'Schriftlezing', titel: `${boek} ${ref} (HSV)`, origineel: schoon, verzen: [] });
-                    matched = true;
-                    break;
+            const stripAccenten = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            for (const deel of losseBijbelDelen) {
+                const deelZonderAccenten = stripAccenten(deel);
+                let deelMatched = false;
+                for (const boek of volleBoeken) {
+                    const esc = stripAccenten(boek).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    const re = new RegExp(`\\b${esc}\\s+(\\d+\\s*:\\s*[\\d,\\-\\sen]+)`, 'i');
+                    const m = deelZonderAccenten.match(re);
+                    if (m) {
+                        const ref = m[1].replace(/\s+/g, ' ').replace(/\s*:\s*/, ':').trim();
+                        resultaten.push({ type: 'Schriftlezing', titel: `${boek} ${ref} (HSV)`, origineel: schoon, verzen: [] });
+                        matched = true;
+                        deelMatched = true;
+                        break;
+                    }
                 }
-            }
-            if (matched) continue;
+                if (deelMatched) continue;
 
-            for (const [re, boekNaam] of boekAliasMap) {
-                const m = schoon.match(re);
-                if (m) {
-                    const refRaw = m[m.length - 1];
-                    const ref = refRaw.replace(/\s+/g, ' ').replace(/\s*:\s*/, ':').trim();
-                    resultaten.push({ type: 'Schriftlezing', titel: `${boekNaam} ${ref} (HSV)`, origineel: schoon, verzen: [] });
-                    matched = true;
-                    break;
+                for (const [re, boekNaam] of boekAliasMap) {
+                    const m = deelZonderAccenten.match(re);
+                    if (m) {
+                        const refRaw = m[m.length - 1];
+                        const ref = refRaw.replace(/\s+/g, ' ').replace(/\s*:\s*/, ':').trim();
+                        resultaten.push({ type: 'Schriftlezing', titel: `${boekNaam} ${ref} (HSV)`, origineel: schoon, verzen: [] });
+                        matched = true;
+                        break;
+                    }
                 }
             }
             if (matched) continue;
