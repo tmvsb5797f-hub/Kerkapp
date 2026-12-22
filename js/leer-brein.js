@@ -155,8 +155,12 @@
             if (lowerTitel === vanLower) {
                 return naarStr;
             }
-            if (vanLower.length >= 3 && lowerOrig && lowerOrig.includes(vanLower) && !lowerTitel.includes(naarStr.toLowerCase())) {
-                return naarStr;
+            if (vanLower.length >= 3 && origStr && !lowerTitel.includes(naarStr.toLowerCase())) {
+                const escVan = vanLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const vanBoundaryRe = new RegExp(`(?:^|[^a-z0-9])${escVan}(?=$|[^a-z0-9])`, 'i');
+                if (vanBoundaryRe.test(origStr)) {
+                    return naarStr;
+                }
             }
         }
         return cleanTitel;
@@ -178,7 +182,10 @@
      */
     async function registreerCorrectie(oudeTitel, nieuweTitel, origineel = '', isHandmatig = false) {
         const van = String(oudeTitel || '').trim();
-        const naar = String(nieuweTitel || '').trim();
+        let naar = String(nieuweTitel || '').trim();
+        if (naar && typeof global.expandeerLiedAfkorting === 'function') {
+            naar = global.expandeerLiedAfkorting(naar);
+        }
         if (!van || !naar || van.toLowerCase() === naar.toLowerCase()) return;
 
         // Voorkom dat een eenmalige liednummer-wissel (Psalm 24 -> Psalm 25) of
@@ -246,13 +253,16 @@
         const idx = _data.voorstellen.findIndex(v => v.id === id);
         if (idx === -1) return;
         const v = _data.voorstellen[idx];
+        const schoonNaar = (typeof global.expandeerLiedAfkorting === 'function' && v.naar)
+            ? global.expandeerLiedAfkorting(v.naar)
+            : v.naar;
         _data.voorstellen.splice(idx, 1);
         _data.regels = _data.regels.filter(r => r.van.toLowerCase() !== v.van.toLowerCase());
-        _data.regels.unshift({ ...v, goedgekeurdDoor: getAfzender(), op: Date.now() });
+        _data.regels.unshift({ ...v, naar: schoonNaar, goedgekeurdDoor: getAfzender(), op: Date.now() });
         await slaOpInFirestore();
         renderAdminBreinTab();
         if (typeof global.toonToast === 'function') {
-            global.toonToast(`🧠 Regel geleerd: "${v.van}" → "${v.naar}"`, 'success');
+            global.toonToast(`🧠 Regel geleerd: "${v.van}" → "${schoonNaar}"`, 'success');
         }
     }
 

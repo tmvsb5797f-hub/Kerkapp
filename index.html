@@ -6226,10 +6226,13 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         const metaKey = `actieveMeeleesMeta_${slug}`;
         let docId = null;
 
-        // Als de dienstdatum is veranderd t.o.v. het huidige archief-ID: maak eerst een nieuw ID aan
-        // zodat de Meelees-QR in PowerPoint en het nieuwe archief-document altijd 100% synchroon lopen!
-        const opgArchiefDatum = localStorage.getItem('actiefArchiefDatum');
-        if (!forceerNieuw && actiefArchiefDocId && opgArchiefDatum && datum && opgArchiefDatum !== datum) {
+        // Als de dienstdatum of voorganger is veranderd t.o.v. het huidige archief-ID: maak eerst een nieuw ID aan
+        // zodat ochtend-/middagdienst en PowerPoint QR-codes elkaar nooit overschrijven!
+        const opgArchiefDatum = localStorage.getItem('actiefArchiefDatum') || '';
+        const opgArchiefVoorganger = localStorage.getItem('actiefArchiefVoorganger') || '';
+        const datumGewijzigd = Boolean(opgArchiefDatum && datum && opgArchiefDatum !== datum);
+        const voorgangerGewijzigd = Boolean(opgArchiefVoorganger && voorganger && opgArchiefVoorganger.toLowerCase() !== voorganger.toLowerCase());
+        if (!forceerNieuw && actiefArchiefDocId && (datumGewijzigd || voorgangerGewijzigd)) {
             forceerNieuw = true;
         }
 
@@ -6245,6 +6248,9 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             try {
                 localStorage.setItem('actiefArchiefDocId', docId);
                 if (datum) localStorage.setItem('actiefArchiefDatum', datum);
+                else localStorage.removeItem('actiefArchiefDatum');
+                if (voorganger) localStorage.setItem('actiefArchiefVoorganger', voorganger);
+                else localStorage.removeItem('actiefArchiefVoorganger');
             } catch(e) {}
         } else {
             // ALTIJD strikt gekoppeld aan het actieve archief-ID!
@@ -9018,10 +9024,13 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
     }
 
     function laadArchiefLiturgie(data, docId = null) {
-        // 1. Bepaal of deze dienst van een eerdere dag is (zodat we automatisch een nieuwe Meelees-QR en actuele Collecte-QR kunnen invoegen)
+        // 1. Bepaal op lokale kalenderdag of deze dienst van een eerdere dag is (zodat we automatisch een nieuwe Meelees-QR en actuele Collecte-QR kunnen invoegen)
+        const naarLokaleDag = (dt) => dt
+            ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+            : '';
         const opDatum = data.opgeslagenOp && data.opgeslagenOp.toDate ? data.opgeslagenOp.toDate() : null;
-        const opDagIso = opDatum ? opDatum.toISOString().slice(0, 10) : '';
-        const vandaagIso = new Date().toISOString().slice(0, 10);
+        const opDagIso = naarLokaleDag(opDatum);
+        const vandaagIso = naarLokaleDag(new Date());
         const isVanEerdereDag = Boolean(opDagIso && opDagIso !== vandaagIso);
 
         // 2. Herstel Collecte QR-dia's — gebruik automatisch de NIEUWSTE actieve week-Tikkie als die er is (met behoud van positie & grootte!)
@@ -9065,6 +9074,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             if (alEl && op.align) {
                 alEl.value = op.align;
                 try { localStorage.setItem('tekstAlign', op.align); } catch (e) {}
+                if (typeof updateSlideAlignKnoppenUI === 'function') updateSlideAlignKnoppenUI();
             }
             if (typeof op.bold === 'boolean') {
                 try { localStorage.setItem('tekstBold', op.bold ? '1' : '0'); } catch (e) {}
@@ -14210,9 +14220,9 @@ ${veiligeTekst}
                 }
                 if (item.type === "Zang") {
                     const origZang = String(item.origineel || '').trim();
-                    const lwOrigMatch = origZang.match(/\b(?:LW|WL)\s*(\d+[a-z]?)\b/i);
-                    const pwOrigMatch = origZang.match(/\bPW\s*(\d+[a-z]?)\b/i);
-                    if (lwOrigMatch && /^Weerklank\s+Psalm\b/i.test(titel)) {
+                    const lwOrigMatch = origZang.match(/\b(?:LW|WL|WK|Weerklank(?!\s+Psalm))\s*(?:Lied\s+)?(\d+[a-z]?)\b/i);
+                    const pwOrigMatch = origZang.match(/\b(?:PW|Weerklank\s+Psalm)\s*(\d+[a-z]?)\b/i);
+                    if (lwOrigMatch && !pwOrigMatch && /^Weerklank\s+Psalm\b/i.test(titel)) {
                         titel = `Weerklank Lied ${lwOrigMatch[1]}`;
                     } else if (pwOrigMatch && /^Weerklank\s+(?:Lied\s+)?\d/i.test(titel) && !/^Weerklank\s+Psalm\b/i.test(titel)) {
                         titel = `Weerklank Psalm ${pwOrigMatch[1]}`;

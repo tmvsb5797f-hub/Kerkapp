@@ -723,12 +723,30 @@
                 }
             } catch (e) {
                 console.error('Fout bij controleren accountstatus:', e);
+                const gecached = leesAuthCache();
+                if (gecached && gecached.uid === user.uid && gecached.status === 'approved') {
+                    _actiefProfiel = gecached;
+                    global._actieveAccount = gecached;
+                    toonGateStatus('hidden');
+                    werkAccountHeaderUIBij();
+                    markeerAuthGereed();
+                    return;
+                }
                 toonGateStatus('login', {
                     error: 'Kon accountstatus niet ophalen uit de cloud. Controleer je internetverbinding.'
                 });
             }
         }, (err) => {
             console.error('Users listener fout:', err);
+            const gecached = leesAuthCache();
+            if (gecached && gecached.uid === user.uid && gecached.status === 'approved') {
+                _actiefProfiel = gecached;
+                global._actieveAccount = gecached;
+                toonGateStatus('hidden');
+                werkAccountHeaderUIBij();
+                markeerAuthGereed();
+                return;
+            }
             toonGateStatus('login', {
                 error: 'Geen verbinding met accountbeheer (' + (err.code || err.message) + ').'
             });

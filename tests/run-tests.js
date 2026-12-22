@@ -720,6 +720,12 @@ test('Bethelkerk praktijk-liturgieën (OB/DNP achteraan, haakjes-incipit, Schrif
     assert.deepStrictEqual(rKerst[8].verzen, [1, 4]);
     assert.strictEqual(rKerst[9].titel, 'Psalm 116');
     assert.deepStrictEqual(rKerst[9].verzen, [1]);
+
+    // Zelfde Bijbelboek met "en" of "&" tussen twee hoofdstukken
+    const rMultiEn = liturgieImport.parseLiturgieLokaal('Schriftlezing: Handelingen 3:1-10 en 4:1-4', opts);
+    assert.strictEqual(rMultiEn.length, 2, 'Handelingen 3:1-10 en 4:1-4 moet splitsen in 2 lezingen');
+    assert.strictEqual(rMultiEn[0].titel, 'Handelingen 3:1-10 (HSV)');
+    assert.strictEqual(rMultiEn[1].titel, 'Handelingen 4:1-4 (HSV)');
 });
 
 test('Zelflerend Brein (js/leer-brein.js): leerregels, 👍/👎 feedback, Stap-2 correcties en 🧠 Brein tabblad', () => {
@@ -735,6 +741,8 @@ test('Zelflerend Brein (js/leer-brein.js): leerregels, 👍/👎 feedback, Stap-
     ];
     assert.strictEqual(brein.pasLeerRegelsToe('Lz Maria', 'Zingen Lz Maria: 1, 3'), 'Lofzang van Maria');
     assert.strictEqual(brein.pasLeerRegelsToe('Psalm 45', 'Zingen Psalm 45: 1 en 4 OB'), 'Psalm 45', 'Expliciete OB-psalm mag nooit door een DNP-regel overschreven worden');
+    brein.getData().regels.push({ id: 't3', van: 'Lw 12', naar: 'Weerklank Lied 12' });
+    assert.strictEqual(brein.pasLeerRegelsToe('Weerklank Lied 129', 'Zingen Lw 129'), 'Weerklank Lied 129', 'Leerregel voor Lw 12 mag nooit op Lw 129 matchen (woordgrens)');
     assert.ok(brein.bouwAiPromptHints().includes('Lz Maria'), 'AI prompt hints moet geleerde regels bevatten');
     assert.ok(html.includes('id="adminTabBreinBadge"'), 'Brein-tabblad badge ontbreekt');
     assert.ok(breinJs.includes('📋 Geplakt:') && breinJs.includes('v.origineel'), 'Voorstel-kaartje in Brein moet de origineel geplakte regel tonen');
@@ -750,6 +758,10 @@ test('Archief-upgrade: datum+voorganger scheiding, ook zonder datum opslaan, opm
     assert.strictEqual(html.includes('if (stil && !datum && !voorganger)'), false, 'Liturgie zonder datum moet ook gewoon opgeslagen worden');
     assert.ok(html.includes('opmaak: opmaakInstellingen') && html.includes('window.slaLiturgieOp(true, { geexporteerd: true })'), 'Dienst-opmaak of geëxporteerd-markering ontbreekt');
     assert.ok(html.includes('const isVanEerdereDag = Boolean(opDagIso && opDagIso !== vandaagIso);') && html.includes('tikkieQrVernieuwd = true'), 'Automatische nieuwe Meelees-QR en Collecte-QR bij terughalen op latere dag ontbreken');
+    assert.ok(html.includes('const naarLokaleDag = (dt)') && html.includes('updateSlideAlignKnoppenUI()'), 'Lokale kalenderdag en align-knop sync bij archief-herstel ontbreken');
+    assert.ok(html.includes('const voorgangerGewijzigd = Boolean(opgArchiefVoorganger'), 'maakMeeleesLink moet ook scheiden bij andere voorganger');
+    const authJs = fs.readFileSync(path.join(ROOT, 'js', 'auth-admin.js'), 'utf8');
+    assert.ok(authJs.includes("gecached && gecached.uid === user.uid && gecached.status === 'approved'"), 'Offline Google-sessie moet behouden blijven bij Firestore-netwerkfout');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);

@@ -198,12 +198,12 @@
             if (bijbelParser) {
                 let bijbelGevonden = 0;
                 for (const bijbelKandidaat of losseBijbelDelen) {
-                    // Samengestelde meervoudige hoofdstuk-lezing op één regel (bijv. "Handelingen 3:1-10, 4:1-4 en 29-31")
-                    const multiHoofdstukMatch = bijbelKandidaat.match(/^([1-3]?\s*[A-Za-z\u00C0-\u017E.\s]+?)\s+(\d+\s*:\s*.+,\s*\d+\s*:\s*.+)$/);
+                    // Samengestelde meervoudige hoofdstuk-lezing op één regel (bijv. "Handelingen 3:1-10, 4:1-4 en 29-31" of "Handelingen 3:1-10 en 4:1-4")
+                    const multiHoofdstukMatch = bijbelKandidaat.match(/^([1-3]?\s*[A-Za-z\u00C0-\u017E.\s]+?)\s+(\d+\s*:\s*.+(?:,\s*|\s+en\s+|\s*&\s*)\d+\s*:\s*.+)$/i);
                     if (multiHoofdstukMatch) {
                         const boekDeel = multiHoofdstukMatch[1].trim();
                         const restDeel = multiHoofdstukMatch[2].trim();
-                        const hoofdstukDelen = restDeel.split(/(?:,\s*|\s+en\s+)(?=\d+\s*:)/i).map(s => s.trim()).filter(Boolean);
+                        const hoofdstukDelen = restDeel.split(/(?:,\s*|\s+en\s+|\s*&\s*)(?=\d+\s*:)/i).map(s => s.trim()).filter(Boolean);
                         let toegevoegd = 0;
                         for (const hd of hoofdstukDelen) {
                             const hMatch = hd.match(/^(\d+)\s*:\s*(.+)$/);
