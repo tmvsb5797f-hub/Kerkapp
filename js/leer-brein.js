@@ -337,13 +337,15 @@
             html += `<div class="mt-3 space-y-2">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">💡 Voorgestelde correcties (${_data.voorstellen.length})</h4>`;
             _data.voorstellen.forEach(v => {
+                const origTekst = (v.origineel || '').trim();
                 html += `
                 <div class="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 flex flex-wrap items-center justify-between gap-2">
-                    <div class="min-w-0">
+                    <div class="min-w-0 flex-1">
                         <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">"${esc(v.van)}" → <span class="text-[#007AFF]">"${esc(v.naar)}"</span></div>
-                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Door ${esc(v.door)} · ${esc(formatTijd(v.op))}</div>
+                        ${origTekst ? `<div class="text-[10px] text-amber-900/80 dark:text-amber-200/80 mt-0.5 truncate" title="${esc(origTekst)}">📋 Geplakt: <span class="font-mono bg-white/70 dark:bg-black/25 px-1.5 py-0.5 rounded">${esc(origTekst)}</span></div>` : ''}
+                        <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">Door ${esc(v.door)} · ${esc(formatTijd(v.op))}</div>
                     </div>
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex items-center gap-1.5 shrink-0">
                         <button type="button" onclick="window.LeerBrein?.keurVoorstelGoed('${esc(v.id)}')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-[#34C759] text-white hover:bg-green-600 cursor-pointer">✓ Leren</button>
                         <button type="button" onclick="window.LeerBrein?.verwijderVoorstel('${esc(v.id)}')" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-white dark:bg-white/10 text-gray-500 hover:text-red-500 cursor-pointer">✕</button>
                     </div>

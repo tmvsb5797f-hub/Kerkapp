@@ -35,6 +35,8 @@
             t = t.substring(prefix.length).trim();
         }
 
+        t = t.replace(/^Weerklank\s+(?:PW|Pw|pw)\s*([0-9]+[a-z]?)\b/i, 'Weerklank Psalm $1');
+        t = t.replace(/^Weerklank\s+(?:LW|Lw|lw|WL|Wl|wl)\s*([0-9]+[a-z]?)\b/i, 'Weerklank Lied $1');
         t = t.replace(/^(?:PW|Pw|pw)\s*([0-9]+[a-z]?)\b/i, 'Weerklank Psalm $1');
         t = t.replace(/^(?:LW|Lw|lw|WL|Wl|wl)\s*([0-9]+[a-z]?)\b/i, 'Weerklank Lied $1');
         t = t.replace(/^(?:WK|Wk|wk)\s*([0-9]+[a-z]?)\b/i, 'Weerklank $1');

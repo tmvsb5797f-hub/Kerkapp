@@ -695,6 +695,10 @@ test('Zelflerend Brein (js/leer-brein.js): leerregels, 👍/👎 feedback, Stap-
     assert.strictEqual(brein.pasLeerRegelsToe('Psalm 45', 'Zingen Psalm 45: 1 en 4 OB'), 'Psalm 45', 'Expliciete OB-psalm mag nooit door een DNP-regel overschreven worden');
     assert.ok(brein.bouwAiPromptHints().includes('Lz Maria'), 'AI prompt hints moet geleerde regels bevatten');
     assert.ok(html.includes('id="adminTabBreinBadge"'), 'Brein-tabblad badge ontbreekt');
+    assert.ok(breinJs.includes('📋 Geplakt:') && breinJs.includes('v.origineel'), 'Voorstel-kaartje in Brein moet de origineel geplakte regel tonen');
+    assert.ok(html.includes('NOOIT "Weerklank Psalm <nr>"'), 'Gemini-prompt moet expliciet Weerklank Lied vs Psalm scheiden');
+    assert.strictEqual(liederenEngine.expandeerLiedAfkorting('Weerklank Lw 131'), 'Weerklank Lied 131');
+    assert.strictEqual(liederenEngine.expandeerLiedAfkorting('Weerklank Pw 75'), 'Weerklank Psalm 75');
 });
 
 test('Archief-upgrade: datum+voorganger scheiding, ook zonder datum opslaan, opmaak/posities/Tikkie, zoekbalk en automatische nieuwe QR op latere dag', () => {
