@@ -14512,6 +14512,7 @@ ${window.LeerBrein && typeof window.LeerBrein.bouwAiPromptHints === 'function' ?
 Regels:
 - Zang: exact matchende titel uit database, of netjes uitgeschreven (bijv. "Weerklank Lied 123", "Op Toonhoogte 45", "Psalm 84").
 - Weerklank: "Weerklank <nr>", "Wk <nr>" of "Lw <nr>" is ALTIJD een lied ("Weerklank Lied <nr>" of "Weerklank <nr>"), NOOIT "Weerklank Psalm <nr>". Gebruik "Weerklank Psalm <nr>" ALLEEN als er letterlijk "Pw" of "Weerklank Psalm" in de brontekst staat.
+- DNP / OB: staat er "DNP" bij een psalm (ook achteraan, bijv. "Psalm 45: 1 en 4 DNP"), gebruik dan ALTIJD "DNP Psalm <nr>". Staat er "OB" of geen bundel, gebruik dan "Psalm <nr>".
 - Schriftlezing: exact "<Bijbelboek> <hoofdstuk>:<verzen> (HSV)", bijv. "Johannes 3:1-16 (HSV)". Staan er meerdere Bijbelgedeelten op één regel (bijv. "Johannes 3:16-17 & 1 Johannes 4:7-10"), maak daar dan aparte Schriftlezing-items van.
 - "origineel": het brontekst-fragment.
 - "verzen": array van versnummers (bijv. [1, 3, 5]) of [].
@@ -14571,6 +14572,11 @@ ${veiligeTekst}
                         titel = `Weerklank Lied ${lwOrigMatch[1]}`;
                     } else if (pwOrigMatch && /^Weerklank\s+(?:Lied\s+)?\d/i.test(titel) && !/^Weerklank\s+Psalm\b/i.test(titel)) {
                         titel = `Weerklank Psalm ${pwOrigMatch[1]}`;
+                    }
+                    if (/\bDNP\b/i.test(origZang) && /^Psalm\s+\d/i.test(titel) && !/^DNP\b/i.test(titel)) {
+                        titel = 'DNP ' + titel;
+                    } else if (/\bOB\b/i.test(origZang) && !/\bDNP\b/i.test(origZang) && /^DNP\s+Psalm\s+\d/i.test(titel)) {
+                        titel = titel.replace(/^DNP\s+/i, '');
                     }
                 }
                 if (item.type === "Zang" && window.LeerBrein && typeof window.LeerBrein.pasLeerRegelsToe === 'function') {

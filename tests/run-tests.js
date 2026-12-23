@@ -746,7 +746,8 @@ test('Zelflerend Brein (js/leer-brein.js): leerregels, 👍/👎 feedback, Stap-
     assert.ok(brein.bouwAiPromptHints().includes('Lz Maria'), 'AI prompt hints moet geleerde regels bevatten');
     assert.ok(html.includes('id="adminTabBreinBadge"'), 'Brein-tabblad badge ontbreekt');
     assert.ok(breinJs.includes('📋 Geplakt:') && breinJs.includes('v.origineel'), 'Voorstel-kaartje in Brein moet de origineel geplakte regel tonen');
-    assert.ok(html.includes('NOOIT "Weerklank Psalm <nr>"'), 'Gemini-prompt moet expliciet Weerklank Lied vs Psalm scheiden');
+    assert.ok(html.includes('NOOIT "Weerklank Psalm <nr>"') && html.includes('gebruik dan ALTIJD "DNP Psalm <nr>"'), 'Gemini-prompt moet expliciet Weerklank Lied vs Psalm en DNP vs OB scheiden');
+    assert.ok(html.includes("if (/\\bDNP\\b/i.test(origZang) && /^Psalm\\s+\\d/i.test(titel)"), 'Post-AI DNP-guard voor Psalm ... DNP achteraan ontbreekt');
     assert.strictEqual(liederenEngine.expandeerLiedAfkorting('Weerklank Lw 131'), 'Weerklank Lied 131');
     assert.strictEqual(liederenEngine.expandeerLiedAfkorting('Weerklank Pw 75'), 'Weerklank Psalm 75');
 });
