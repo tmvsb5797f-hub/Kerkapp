@@ -814,6 +814,10 @@ test('PowerPoint OOXML-veiligheid: geen slide.background = { data } corruptie (h
     assert.ok(html.includes('--meelees-zoom') && html.includes("rootEl.style.setProperty('--meelees-zoom'"), 'Meelees A-/A+ zoom moet zonder DOM-heropbouw via CSS-variabele werken');
     const swSrc = fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8');
     assert.ok(swSrc.includes("fetch(req, { cache: 'no-cache' })"), 'Service Worker moet no-cache gebruiken voor verse HTML/JS updates');
+    assert.ok(html.includes('id="authGoogleRedirectBtn"') && html.includes('flex-wrap items-center justify-between gap-x-2 gap-y-1.5'), 'Inlog redirect-fallback en Orde van Dienst flex-wrap ontbreken');
+    assert.ok(html.includes('fixed bottom-5 left-4 z-[400]') && html.includes('whitespace-nowrap shrink-0">Dia 0b</span>'), 'Meelees preview-knop linksonder en Dia 0b whitespace-nowrap ontbreken');
+    const authSrc = fs.readFileSync(path.join(ROOT, 'js', 'auth-admin.js'), 'utf8');
+    assert.ok(authSrc.includes('function logInMetGoogleRedirect()') && authSrc.includes('_googlePopupTimer = setTimeout'), 'Google popup-timeout en redirect-fallback ontbreken in auth-admin.js');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);

@@ -2071,6 +2071,9 @@
                 <svg class="w-4 h-4 bg-white rounded-full p-0.5" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
                 <span>Inloggen met Google</span>
             </button>
+            <button type="button" id="authGoogleRedirectBtn" onclick="window.AuthAdmin?.logInMetGoogleRedirect()" class="hidden w-full py-2 px-3 rounded-xl text-[11px] font-semibold text-[#007AFF] bg-blue-50/80 dark:bg-blue-950/40 hover:bg-blue-100 border border-blue-200/70 dark:border-blue-800/40 transition-colors cursor-pointer">
+                Opent het venster niet? Log in op deze pagina →
+            </button>
             <p class="text-[11px] text-gray-400 dark:text-gray-500 leading-snug">De Meelees QR-code voor gemeenteleden en het Dominee-portaal werken altijd zonder account.</p>
             <div class="pt-3 border-t border-gray-100 dark:border-white/10 flex items-center justify-between gap-2 text-left">
                 <div class="min-w-0">
@@ -2650,26 +2653,26 @@
 
         <!-- SECTIE 3: VOLGORDE -->
         <section id="sectieVolgordeContainer" class="mobile-tab-view">
-            <div class="min-h-[30px] flex items-center justify-between mb-1.5 sm:mb-2 ml-1 pr-1">
-                <h2 class="text-xs sm:text-[13px] font-semibold text-[#1D1D1F]/80 dark:text-white/80 tracking-tight flex items-center gap-1.5">
+            <div class="min-h-[30px] flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 mb-1.5 sm:mb-2 ml-1 pr-1">
+                <h2 class="text-xs sm:text-[13px] font-semibold text-[#1D1D1F]/80 dark:text-white/80 tracking-tight flex items-center gap-1.5 whitespace-nowrap shrink-0">
                     <span>Orde van Dienst</span>
-                    <span id="liturgieDiaTotaalBadge" class="hidden text-[11px] font-medium text-[#86868B] dark:text-gray-400 tabular-nums normal-case">· 0 dia's</span>
+                    <span id="liturgieDiaTotaalBadge" class="hidden text-[11px] font-medium text-[#86868B] dark:text-gray-400 tabular-nums normal-case whitespace-nowrap">· 0 dia's</span>
                 </h2>
-                <div class="flex items-center gap-1 sm:gap-1.5">
-                    <span id="autoArchiefIndicator" class="text-[10px] text-gray-400 font-medium hidden sm:inline"></span>
-                    <button type="button" id="undoLiturgieBtn" onclick="window.undoLaatsteLiturgieActie()" class="hidden px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-[11px] font-semibold text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50 hover:bg-amber-100 transition-colors items-center gap-1 active:scale-95 cursor-pointer" title="Laatste wijziging ongedaan maken (⌘Z)">
+                <div class="flex flex-wrap items-center gap-1 sm:gap-1.5">
+                    <span id="autoArchiefIndicator" class="text-[10px] text-gray-400 font-medium hidden sm:inline whitespace-nowrap"></span>
+                    <button type="button" id="undoLiturgieBtn" onclick="window.undoLaatsteLiturgieActie()" class="hidden px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-[11px] font-semibold text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50 hover:bg-amber-100 transition-colors items-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap shrink-0" title="Laatste wijziging ongedaan maken (⌘Z)">
                         <span>↩️</span>
                         <span>Herstel</span>
                     </button>
-                    <button onclick="slaLiturgieOp()" class="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-[11px] font-semibold text-[#007AFF] hover:bg-blue-100 transition-colors flex items-center gap-1 active:scale-95 cursor-pointer" title="Liturgie direct handmatig opslaan in archief">
+                    <button onclick="slaLiturgieOp()" class="px-2 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-[11px] font-semibold text-[#007AFF] hover:bg-blue-100 transition-colors flex items-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap shrink-0" title="Liturgie direct handmatig opslaan in archief">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
                         <span>Opslaan</span>
                     </button>
-                    <button onclick="openArchief()" class="px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-white/10 text-[11px] font-semibold text-gray-700 dark:text-gray-300 hover:text-[#007AFF] transition-colors flex items-center gap-1 active:scale-95 cursor-pointer">
+                    <button onclick="openArchief()" class="px-2 py-1 rounded-lg bg-gray-100 dark:bg-white/10 text-[11px] font-semibold text-gray-700 dark:text-gray-300 hover:text-[#007AFF] transition-colors flex items-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap shrink-0">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
                         <span>Archief</span>
                     </button>
-                    <button onclick="wisLiturgie()" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-gray-400 hover:text-[#FF3B30] hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors active:scale-95 cursor-pointer">Leegmaken</button>
+                    <button onclick="wisLiturgie()" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-gray-400 hover:text-[#FF3B30] hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0">Leegmaken</button>
                 </div>
             </div>
             <div id="volgordeLijst" class="space-y-3 pb-36 sm:pb-24">
@@ -7880,19 +7883,20 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 `</div>` +
             `</div>`;
 
-        // Koppel vloeibare druppel-animatie aan scroll van zowel overlay als window
+        // Koppel vloeibare druppel-animatie aan scroll van zowel overlay als window (reset scroll-state bij elke render!)
+        overlay._meeleesLastScrollPos = Math.max(overlay.scrollTop || 0, window.scrollY || 0);
         if (!overlay._meeleesDockScrollBound) {
             overlay._meeleesDockScrollBound = true;
-            let lastScrollPos = 0;
             const handleScroll = () => {
                 if (window._meeleesDockLockUntil && Date.now() < window._meeleesDockLockUntil) return;
                 const dock = document.getElementById('meeleesFloatingDock');
                 if (!dock) return;
                 const pos = Math.max(overlay.scrollTop || 0, window.scrollY || 0);
-                if (Math.abs(pos - lastScrollPos) > 4) {
+                const prev = overlay._meeleesLastScrollPos || 0;
+                if (Math.abs(pos - prev) > 4 || (pos > 24 && !dock.classList.contains('meelees-dock-collapsed'))) {
                     dock.classList.toggle('meelees-dock-collapsed', pos > 24);
                     window.updateMeeleesDruppelIcoon();
-                    lastScrollPos = pos;
+                    overlay._meeleesLastScrollPos = pos;
                 }
             };
             overlay.addEventListener('scroll', handleScroll, { passive: true });
@@ -7992,11 +7996,12 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             if (el.id !== 'meeleesOverlay') el.style.display = 'none';
         });
 
+        overlay.scrollTop = 0;
         renderMeelees(mockData, overlay);
 
-        // Voeg zwevende knop toe om preview te sluiten
+        // Voeg zwevende knop linksonder toe om preview te sluiten (overlapt nooit de sticky lied-pills bovenaan of de druppel-pil rechtsonder)
         const sluitKnop = document.createElement('div');
-        sluitKnop.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-[400] flex items-center gap-2 bg-black/85 backdrop-blur-md text-white text-xs font-semibold px-4 py-2 rounded-full shadow-2xl border border-white/20 select-none cursor-pointer active:scale-95 transition-all';
+        sluitKnop.className = 'fixed bottom-5 left-4 z-[400] flex items-center gap-2 bg-black/85 backdrop-blur-md text-white text-xs font-semibold px-3.5 py-2 rounded-full shadow-2xl border border-white/20 select-none cursor-pointer active:scale-95 transition-all';
         sluitKnop.innerHTML = `<span>📱 Mobiel Preview (${MEELEES_THEMAS[thema] ? MEELEES_THEMAS[thema].naam : 'Standaard'})</span><span class="opacity-40">|</span><span class="text-blue-300 hover:text-white font-bold">✕ Sluiten</span>`;
         sluitKnop.onclick = () => {
             overlay.classList.add('hidden');
@@ -18235,7 +18240,7 @@ Antwoord UITSLUITEND in valide JSON:
             <button type="button" onclick="window.selecteerWelkomstdiaPreview()" class="mini-slide-card flex-shrink-0 w-28 p-2 rounded-xl border text-left cursor-pointer active:scale-95 ${isWelkomActive ? 'bg-blue-50/90 dark:bg-blue-950/60 border-[#007AFF] ring-2 ring-[#007AFF]/30 shadow-xs' : 'bg-white dark:bg-[#1C1C1E] border-gray-200/80 dark:border-white/10 hover:border-gray-300'}">
                 <div class="flex items-center justify-between gap-1 mb-0.5">
                     <span class="text-[9px] font-bold uppercase tracking-wider ${isWelkomActive ? 'text-[#007AFF] dark:text-blue-300' : 'text-gray-400'}">👋 Welkom</span>
-                    <span class="text-[8px] font-semibold px-1 rounded bg-black/5 dark:bg-white/10 text-gray-500">Dia 0</span>
+                    <span class="text-[8px] font-semibold px-1 rounded bg-black/5 dark:bg-white/10 text-gray-500 whitespace-nowrap shrink-0">Dia 0</span>
                 </div>
                 <div class="text-[10px] font-semibold text-[#1D1D1F] dark:text-gray-200 truncate">${escapeHtml(datumKort)}</div>
             </button>`;
@@ -18246,7 +18251,7 @@ Antwoord UITSLUITEND in valide JSON:
                 <button type="button" onclick="window.selecteerVertalingDiaPreview()" class="mini-slide-card flex-shrink-0 w-28 p-2 rounded-xl border text-left cursor-pointer active:scale-95 ${isVertalingActive ? 'bg-blue-50/90 dark:bg-blue-950/60 border-[#007AFF] ring-2 ring-[#007AFF]/30 shadow-xs' : 'bg-white dark:bg-[#1C1C1E] border-gray-200/80 dark:border-white/10 hover:border-gray-300'}">
                     <div class="flex items-center justify-between gap-1 mb-0.5">
                         <span class="text-[9px] font-bold uppercase tracking-wider ${isVertalingActive ? 'text-[#007AFF] dark:text-blue-300' : 'text-gray-400'}">🌍 Vertaling</span>
-                        <span class="text-[8px] font-semibold px-1 rounded bg-black/5 dark:bg-white/10 text-gray-500">Dia 0b</span>
+                        <span class="text-[8px] font-semibold px-1 rounded bg-black/5 dark:bg-white/10 text-gray-500 whitespace-nowrap shrink-0">Dia 0b</span>
                     </div>
                     <div class="text-[10px] font-semibold text-[#1D1D1F] dark:text-gray-200 truncate">100+ talen QR</div>
                 </button>`;

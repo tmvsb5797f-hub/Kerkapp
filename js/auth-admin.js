@@ -823,12 +823,26 @@
         });
     }
 
+    let _googlePopupTimer = null;
+
+    function logInMetGoogleRedirect() {
+        if (!_auth) return;
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        _auth.signInWithRedirect(provider).catch((err) => {
+            toonGateStatus('login', { error: 'Inloggen via doorverwijzing mislukt (' + ((err && err.code) || 'onbekend') + ').' });
+        });
+    }
+
     function logInMetGoogle() {
         if (!_auth) return;
         const wasAlInApp = Boolean(_actiefProfiel && _actiefProfiel.status === 'approved');
         const btn = document.getElementById('authGoogleLoginBtn');
+        const redirectBtn = document.getElementById('authGoogleRedirectBtn');
         const origHtml = btn ? btn.innerHTML : '';
         _googleLoginBezig = true;
+        if (_googlePopupTimer) { clearTimeout(_googlePopupTimer); _googlePopupTimer = null; }
+        if (redirectBtn) redirectBtn.classList.add('hidden');
         // Pauzeer anonieme apparaat-listener VÓÓR het openen van de popup (voorkomt race-condition)
         if (_deviceWatchUnsub) { try { _deviceWatchUnsub(); } catch (e) {} _deviceWatchUnsub = null; }
         if (btn) {
@@ -837,6 +851,24 @@
         }
         if (!wasAlInApp) toonGateStatus('login', { error: '' });
 
+        // Veiligheids-timeout: als een browser (bijv. in-app webview of geblokkeerde popup/passkey) de popup
+        // stilzwijgend blokkeert, herstel de knop na 8s en toon de directe redirect-optie.
+        _googlePopupTimer = setTimeout(() => {
+            if (!_googleLoginBezig) return;
+            _googleLoginBezig = false;
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+            if (redirectBtn) redirectBtn.classList.remove('hidden');
+            if (!wasAlInApp) {
+                toonGateStatus('login', { error: 'Het Google-venster opende niet automatisch. Probeer opnieuw of log in op deze pagina.' });
+                if (_auth.currentUser && _auth.currentUser.isAnonymous) {
+                    startVertrouwdApparaatListener();
+                }
+            }
+        }, 8000);
+
         // BELANGRIJK voor Safari/iOS: roep signInWithPopup SYNCHROON aan binnen de klik
         // (geen await ervoor!), anders blokkeert Safari de popup stilzwijgend.
         const provider = new firebase.auth.GoogleAuthProvider();
@@ -844,7 +876,9 @@
 
         _auth.signInWithPopup(provider)
             .then((cred) => {
+                if (_googlePopupTimer) { clearTimeout(_googlePopupTimer); _googlePopupTimer = null; }
                 _googleLoginBezig = false;
+                if (redirectBtn) redirectBtn.classList.add('hidden');
                 const u = (cred && cred.user) || (_auth.currentUser && !_auth.currentUser.isAnonymous ? _auth.currentUser : null);
                 if (u) {
                     if (!wasAlInApp) toonGateStatus('loading');
@@ -852,7 +886,9 @@
                 }
             })
             .catch((err) => {
+                if (_googlePopupTimer) { clearTimeout(_googlePopupTimer); _googlePopupTimer = null; }
                 _googleLoginBezig = false;
+                if (redirectBtn) redirectBtn.classList.remove('hidden');
                 // Soms verliest Safari/Chrome de popup-koppeling (COOP) terwijl de login op de achtergrond WÉL is gelukt:
                 if (_auth.currentUser && !_auth.currentUser.isAnonymous) {
                     if (!wasAlInApp) toonGateStatus('loading');
@@ -1758,6 +1794,7 @@
         getApparaatId: getOfMaakApparaatId,
         kopieerApparaatId,
         logInMetGoogle,
+        logInMetGoogleRedirect,
         logUitAccount,
         isAdmin: isHuidigeGebruikerAdmin,
         getActiefProfiel: () => _actiefProfiel,
