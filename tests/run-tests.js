@@ -808,8 +808,12 @@ test('PowerPoint OOXML-veiligheid: geen slide.background = { data } corruptie (h
     assert.ok(html.includes("sizing: { type: 'contain', w: SLIDE_W, h: SLIDE_H }"), 'Foto-dia sizing moet expliciete w en h bevatten');
     assert.ok(html.includes('diaTitel = diaTitel.charAt(0).toUpperCase() + diaTitel.slice(1)'), 'Dia-titels moeten met een hoofdletter starten');
     const domHtml = fs.readFileSync(path.join(ROOT, 'dominee.html'), 'utf8');
-    assert.ok(domHtml.includes('appearance: none;') && domHtml.includes('whitespace-nowrap shrink-0'), 'dominee.html select-pijltjes en mobiele teller-badge moeten schoon gestyled zijn');
-    assert.ok(html.includes('id="licentieMeldingModal" class="fixed inset-0 z-[210]'), 'Licentie-modal mag niet boven het Google-inlogscherm (z-220) liggen');
+    assert.ok(domHtml.includes('background-image: none !important;') && domHtml.includes('whitespace-nowrap shrink-0'), 'dominee.html select-pijltjes en mobiele teller-badge moeten schoon gestyled zijn');
+    assert.ok(domHtml.includes('@keyframes domineeTabIn') && domHtml.includes('plak-accordion') && domHtml.includes('prefers-reduced-motion'), 'dominee.html mist vloeiende tab/accordion animaties of prefers-reduced-motion');
+    assert.ok(html.includes('id="licentieMeldingModal" class="fixed inset-0 z-[210]') && html.includes('id="authGateOverlay" class="fixed inset-0 z-[280]'), 'Inlogscherm (z-280) moet altijd boven alle modals liggen');
+    assert.ok(html.includes('--meelees-zoom') && html.includes("rootEl.style.setProperty('--meelees-zoom'"), 'Meelees A-/A+ zoom moet zonder DOM-heropbouw via CSS-variabele werken');
+    const swSrc = fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8');
+    assert.ok(swSrc.includes("fetch(req, { cache: 'no-cache' })"), 'Service Worker moet no-cache gebruiken voor verse HTML/JS updates');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);

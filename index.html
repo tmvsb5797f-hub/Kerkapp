@@ -2053,7 +2053,7 @@
 </div>
 
 <!-- GOOGLE ACCOUNT LOGIN & WACHTSCHERM OVERLAY (NOOIT getoond bij ?meelees= of ?obs=) -->
-<div id="authGateOverlay" class="fixed inset-0 z-[220] hidden items-center justify-center bg-[#F5F5F7]/95 dark:bg-[#111113]/95 backdrop-blur-xl p-4">
+<div id="authGateOverlay" class="fixed inset-0 z-[280] hidden items-center justify-center bg-[#F5F5F7]/95 dark:bg-[#111113]/95 backdrop-blur-xl p-4">
     <div class="bg-white dark:bg-[#1C1C1E] w-full max-w-md rounded-3xl shadow-2xl border border-black/[0.06] dark:border-white/10 p-6 sm:p-7 text-center space-y-5">
         <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-[#007AFF] to-blue-600 text-white flex items-center justify-center text-2xl shadow-md">⛪</div>
 
@@ -7572,7 +7572,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         const pillBg = isDark ? 'rgba(125,211,252,0.16)' : `${th.headerKleur}1F`;
         const pillColor = th.headerKleur;
         const verzenArr = Array.isArray(fallbackVerzen) ? fallbackVerzen : [];
-        return `<div style="font-size:${Math.round(15 * zoomFactor)}px;line-height:1.68;letter-spacing:-0.01em;color:${th.kaartTekst};margin-top:10px;display:flex;flex-direction:column;gap:14px;">` +
+        return `<div class="meelees-zoomable" style="font-size:calc(15px * var(--meelees-zoom, 1));line-height:1.68;letter-spacing:-0.01em;color:${th.kaartTekst};margin-top:10px;display:flex;flex-direction:column;gap:14px;">` +
             blokken.map((blok, bIdx) => {
                 const regels = blok.split('\n');
                 const m = regels[0].trim().match(/^(?:(?:vers|couplet|vs\.?)\s*)?(\d{1,2})\.?\s*(.*)$/i);
@@ -7681,10 +7681,10 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                     <div style="font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:${th.headerKleur};margin-bottom:4px;display:flex;align-items:center;gap:4px">
                         <span>🪙</span> <span>Collecte</span>
                     </div>
-                    <div style="font-size:${Math.round(18 * zoomFactor)}px;font-weight:700;color:${th.kaartTitel};line-height:1.3">
+                    <div class="meelees-zoomable" style="font-size:calc(18px * var(--meelees-zoom, 1));font-weight:700;color:${th.kaartTitel};line-height:1.3">
                         Collecte voor ${escapeHtml(gemeenteNaam)}
                     </div>
-                    ${doelTekst ? `<div style="font-size:${Math.round(13 * zoomFactor)}px;font-weight:600;color:${th.subKleur};margin-top:4px">Doel: ${escapeHtml(doelTekst)}</div>` : ''}
+                    ${doelTekst ? `<div class="meelees-zoomable" style="font-size:calc(13px * var(--meelees-zoom, 1));font-weight:600;color:${th.subKleur};margin-top:4px">Doel: ${escapeHtml(doelTekst)}</div>` : ''}
 
                     ${tikkieUrl ? `
                     <div style="margin-top:14px">
@@ -7740,7 +7740,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             if (tekst) {
                 if (it.type === 'Schriftlezing') {
                     const regels = tekst.split('\n').map(r => r.trim()).filter(Boolean);
-                    opgemaakteTekstHtml = `<div style="font-size:${Math.round(15 * zoomFactor)}px;line-height:1.72;color:${th.kaartTekst};margin-top:8px;text-align:${it.align || 'left'}">` +
+                    opgemaakteTekstHtml = `<div class="meelees-zoomable" style="font-size:calc(15px * var(--meelees-zoom, 1));line-height:1.72;color:${th.kaartTekst};margin-top:8px;text-align:${it.align || 'left'}">` +
                         regels.map(r => {
                             const versMatch = r.match(/^(\d+)\s+(.*)/);
                             if (versMatch) {
@@ -7755,7 +7755,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                         : ((typeof window.extractVersNummersUitTitel === 'function') ? window.extractVersNummersUitTitel(it.titel || '') : []);
                     opgemaakteTekstHtml = formatteerMeeleesZangHtml(tekst, zoomFactor, th, isDarkLeesmodus || themaId === 'kerst', fallbackV);
                 } else {
-                    opgemaakteTekstHtml = `<div style="font-size:${Math.round(15 * zoomFactor)}px;line-height:1.68;letter-spacing:-0.01em;color:${th.kaartTekst};white-space:pre-line;margin-top:8px;text-align:${it.align || 'left'}">${formatteerMarkdownVoorHtml(tekst)}</div>`;
+                    opgemaakteTekstHtml = `<div class="meelees-zoomable" style="font-size:calc(15px * var(--meelees-zoom, 1));line-height:1.68;letter-spacing:-0.01em;color:${th.kaartTekst};white-space:pre-line;margin-top:8px;text-align:${it.align || 'left'}">${formatteerMarkdownVoorHtml(tekst)}</div>`;
                 }
             }
 
@@ -7763,7 +7763,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             const netteKaartTitel = rawKaartTitel ? (rawKaartTitel.charAt(0).toUpperCase() + rawKaartTitel.slice(1)) : '';
             kaarten += `<div id="${kaartId}" style="background:${th.kaartBg};border-radius:20px;padding:16px 18px;margin:12px 0;box-shadow:0 4px 16px ${th.schaduw};border:1px solid ${th.divider};backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)">` +
                 (label ? `<div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:${th.headerKleur};margin-bottom:3px">${escapeHtml(label)}</div>` : '') +
-                `<div style="font-size:${Math.round(17 * zoomFactor)}px;font-weight:700;color:${th.kaartTitel}">${escapeHtml(netteKaartTitel)}</div>` +
+                `<div class="meelees-zoomable" style="font-size:calc(17px * var(--meelees-zoom, 1));font-weight:700;color:${th.kaartTitel}">${escapeHtml(netteKaartTitel)}</div>` +
                 fotoHtml +
                 opgemaakteTekstHtml +
                 `</div>`;
@@ -7783,10 +7783,10 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 <div style="font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:${th.headerKleur};margin-bottom:4px;display:flex;align-items:center;gap:4px">
                     <span>🪙</span> <span>Collecte</span>
                 </div>
-                <div style="font-size:${Math.round(18 * zoomFactor)}px;font-weight:700;color:${th.kaartTitel};line-height:1.3">
+                <div class="meelees-zoomable" style="font-size:calc(18px * var(--meelees-zoom, 1));font-weight:700;color:${th.kaartTitel};line-height:1.3">
                     Collecte voor ${escapeHtml(gemeenteNaam)}
                 </div>
-                ${doelTekst ? `<div style="font-size:${Math.round(13 * zoomFactor)}px;font-weight:600;color:${th.subKleur};margin-top:4px">Doel: ${escapeHtml(doelTekst)}</div>` : ''}
+                ${doelTekst ? `<div class="meelees-zoomable" style="font-size:calc(13px * var(--meelees-zoom, 1));font-weight:600;color:${th.subKleur};margin-top:4px">Doel: ${escapeHtml(doelTekst)}</div>` : ''}
 
                 ${tikkieUrl ? `
                 <div style="margin-top:14px">
@@ -7849,8 +7849,9 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 #meeleesDockZoomWrap{display:inline-flex;align-items:center;overflow:hidden;max-width:210px;opacity:1;transform:translateX(0) scale(1);transform-origin:right center;transition:max-width .38s cubic-bezier(.34,1.35,.64,1),opacity .22s ease,transform .34s cubic-bezier(.34,1.35,.64,1),margin-right .34s cubic-bezier(.34,1.35,.64,1)}
                 #meeleesFloatingDock.meelees-dock-collapsed #meeleesDockZoomWrap{max-width:0;opacity:0;transform:translateX(14px) scale(.6);margin-right:0;pointer-events:none}
                 #meeleesFloatingDock.meelees-dock-collapsed{padding:4px!important}
+                .meelees-zoomable{transition:font-size .16s cubic-bezier(.16,1,.3,1)}
             </style>` +
-            `<div style="min-height:100vh;background:${th.bg};font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;padding-top:env(safe-area-inset-top, 0px);padding-bottom:max(76px, env(safe-area-inset-bottom, 56px));">` +
+            `<div id="meeleesRoot" style="--meelees-zoom:${zoomFactor};min-height:100vh;background:${th.bg};font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;padding-top:env(safe-area-inset-top, 0px);padding-bottom:max(76px, env(safe-area-inset-bottom, 56px));">` +
                 `<div style="max-width:460px;margin:0 auto">` +
                     `<div style="border-radius:0 0 26px 26px;overflow:hidden;box-shadow:0 8px 24px ${th.schaduw};opacity:${isDarkLeesmodus ? '0.55' : '1'}">` + meeleesSceneSVG(themaId) + `</div>` +
                     `<div style="text-align:center;padding:18px 20px 6px">` +
@@ -7870,9 +7871,9 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 `</div>` +
                 `<div id="meeleesFloatingDock" style="position:fixed;right:16px;bottom:max(20px, env(safe-area-inset-bottom, 18px));z-index:99999;display:inline-flex;align-items:center;padding:5px 8px;border-radius:9999px;background:${dockBg};color:${dockColor};border:1px solid ${dockBorder};box-shadow:0 10px 28px rgba(0,0,0,0.28);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);user-select:none;">` +
                     `<div id="meeleesDockZoomWrap" style="margin-right:4px;">` +
-                        `<button type="button" onclick="window.wijzigMeeleesFontSize(-10)" title="Tekst verkleinen" style="background:transparent;border:none;cursor:pointer;font-size:15px;font-weight:800;color:${dockColor};padding:10px 12px;border-radius:9999px;-webkit-tap-highlight-color:transparent;flex-shrink:0;${meeleesZoom <= 80 ? 'opacity:0.35;pointer-events:none;' : ''}">A-</button>` +
-                        `<span style="font-size:12px;font-weight:700;opacity:0.78;min-width:38px;text-align:center;flex-shrink:0;">${meeleesZoom}%</span>` +
-                        `<button type="button" onclick="window.wijzigMeeleesFontSize(10)" title="Tekst vergroten" style="background:transparent;border:none;cursor:pointer;font-size:17px;font-weight:800;color:${dockColor};padding:10px 12px;border-radius:9999px;-webkit-tap-highlight-color:transparent;flex-shrink:0;${meeleesZoom >= 200 ? 'opacity:0.35;pointer-events:none;' : ''}">A+</button>` +
+                        `<button type="button" id="meeleesZoomMinBtn" onclick="window.wijzigMeeleesFontSize(-10)" title="Tekst verkleinen" style="background:transparent;border:none;cursor:pointer;font-size:15px;font-weight:800;color:${dockColor};padding:10px 12px;border-radius:9999px;-webkit-tap-highlight-color:transparent;flex-shrink:0;${meeleesZoom <= 80 ? 'opacity:0.35;pointer-events:none;' : ''}">A-</button>` +
+                        `<span id="meeleesZoomPctLabel" style="font-size:12px;font-weight:700;opacity:0.78;min-width:38px;text-align:center;flex-shrink:0;">${meeleesZoom}%</span>` +
+                        `<button type="button" id="meeleesZoomPlusBtn" onclick="window.wijzigMeeleesFontSize(10)" title="Tekst vergroten" style="background:transparent;border:none;cursor:pointer;font-size:17px;font-weight:800;color:${dockColor};padding:10px 12px;border-radius:9999px;-webkit-tap-highlight-color:transparent;flex-shrink:0;${meeleesZoom >= 200 ? 'opacity:0.35;pointer-events:none;' : ''}">A+</button>` +
                         `<span style="opacity:0.22;padding:0 3px;flex-shrink:0;">|</span>` +
                     `</div>` +
                     `<button type="button" id="meeleesDruppelBtn" onclick="window.klikMeeleesDruppel()" title="Terug naar boven" style="width:48px;height:48px;border-radius:9999px;background:transparent;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;line-height:1;color:${dockColor};-webkit-tap-highlight-color:transparent;flex-shrink:0;">↑</button>` +
@@ -7905,12 +7906,31 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         zoom = Math.max(80, Math.min(200, zoom + delta));
         localStorage.setItem('meeleesZoom', zoom.toString());
         window._meeleesDockLockUntil = Date.now() + 550;
+        const rootEl = document.getElementById('meeleesRoot');
+        if (rootEl) {
+            // Vloeiende zoom-update via CSS custom property (0 DOM-heropbouw, 0 flikkering!)
+            rootEl.style.setProperty('--meelees-zoom', String(zoom / 100));
+            const pctEl = document.getElementById('meeleesZoomPctLabel');
+            if (pctEl) pctEl.textContent = `${zoom}%`;
+            const minBtn = document.getElementById('meeleesZoomMinBtn');
+            if (minBtn) {
+                minBtn.style.opacity = zoom <= 80 ? '0.35' : '';
+                minBtn.style.pointerEvents = zoom <= 80 ? 'none' : '';
+            }
+            const plusBtn = document.getElementById('meeleesZoomPlusBtn');
+            if (plusBtn) {
+                plusBtn.style.opacity = zoom >= 200 ? '0.35' : '';
+                plusBtn.style.pointerEvents = zoom >= 200 ? 'none' : '';
+            }
+            const dock = document.getElementById('meeleesFloatingDock');
+            if (dock) dock.classList.remove('meelees-dock-collapsed');
+            if (typeof window.updateMeeleesDruppelIcoon === 'function') window.updateMeeleesDruppelIcoon();
+            return;
+        }
         if (window._huidigeMeeleesData && window._huidigeMeeleesOverlay) {
             const scrollPos = window._huidigeMeeleesOverlay.scrollTop || window.scrollY || 0;
             renderMeelees(window._huidigeMeeleesData, window._huidigeMeeleesOverlay);
-            if (window._huidigeMeeleesOverlay) {
-                window._huidigeMeeleesOverlay.scrollTop = scrollPos;
-            }
+            if (window._huidigeMeeleesOverlay) window._huidigeMeeleesOverlay.scrollTop = scrollPos;
             const dock = document.getElementById('meeleesFloatingDock');
             if (dock) dock.classList.remove('meelees-dock-collapsed');
             if (typeof window.updateMeeleesDruppelIcoon === 'function') window.updateMeeleesDruppelIcoon();
