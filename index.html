@@ -1924,7 +1924,7 @@
 </div>
 
 <!-- EERSTE-BEZOEK LICENTIE MELDING MODAL -->
-<div id="licentieMeldingModal" class="fixed inset-0 z-[260] hidden items-center justify-center bg-black/50 modal-backdrop-safe transition-opacity p-3 sm:p-4">
+<div id="licentieMeldingModal" class="fixed inset-0 z-[210] hidden items-center justify-center bg-black/50 modal-backdrop-safe transition-opacity p-3 sm:p-4">
     <div class="bg-white dark:bg-[#1C1C1E] dark:text-white rounded-[24px] sm:rounded-[28px] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.3)] ring-1 ring-black/[0.06] dark:ring-white/10 w-full max-w-md overflow-hidden flex flex-col transform transition-all modal-animate">
         <div class="p-5 sm:p-6 flex flex-col items-center text-center gap-3.5">
             <div class="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] flex items-center justify-center text-2xl shadow-2xs">
@@ -12365,48 +12365,51 @@ Bijbelliederen`;
         checkBijbelAPI();
         ontdekAI().then(() => { console.log("AI Modellen geladen."); });
 
-        // Eerste bezoek? Toon eerst netjes de eenmalige licentie-melding; daarna start de "In 3 stappen klaar" rondleiding.
-        let wachtOpLicentie = false;
-        try {
-            if (!localStorage.getItem('liturgieAssistentLicentieGezien')) {
-                wachtOpLicentie = true;
-                setTimeout(() => {
-                    const m = document.getElementById('licentieMeldingModal');
-                    if (m) {
-                        m.classList.remove('hidden');
-                        m.classList.add('flex');
-                    }
-                }, 450);
-            }
-        } catch(e) {}
-
-        // Rondleiding & Video starten alleen direct als de licentie-melding al eerder is geaccepteerd (geen dubbele pop-ups over elkaar)
-        let isEersteBezoek = false;
-        if (!wachtOpLicentie) {
-            try {
-                if (!localStorage.getItem('liturgieAssistentTourGezien')) {
-                    isEersteBezoek = true;
-                    const pulse = document.getElementById('rondleidingPulse');
-                    if (pulse) pulse.classList.remove('hidden');
-                    setTimeout(() => {
-                        if (!localStorage.getItem('liturgieAssistentTourGezien')) window.startUitleg();
-                    }, 700);
-                }
-            } catch(e) {}
-
-            // Alleen voor terugkerende gebruikers die de video nog niet hebben uitgezet
-            if (!isEersteBezoek) {
+        // Eerste bezoek / onboarding pas tonen NA inloggen of vertrouwd apparaat (nooit over het inlogscherm heen!)
+        const isPubliekNu = Boolean(window.AuthAdmin && typeof window.AuthAdmin.isPubliekeModus === 'function' && window.AuthAdmin.isPubliekeModus());
+        if (!isPubliekNu) {
+            Promise.resolve(typeof authKlaar !== 'undefined' ? authKlaar : true).then(() => {
+                let wachtOpLicentie = false;
                 try {
-                    const nietMeerTonen = localStorage.getItem('liturgieAssistentVideoNietAutomatisch');
-                    if (!nietMeerTonen) {
+                    if (!localStorage.getItem('liturgieAssistentLicentieGezien')) {
+                        wachtOpLicentie = true;
                         setTimeout(() => {
-                            if (typeof window.openVideoUitlegModal === 'function') {
-                                window.openVideoUitlegModal(false);
+                            const m = document.getElementById('licentieMeldingModal');
+                            if (m && !localStorage.getItem('liturgieAssistentLicentieGezien')) {
+                                m.classList.remove('hidden');
+                                m.classList.add('flex');
                             }
-                        }, 850);
+                        }, 350);
                     }
                 } catch(e) {}
-            }
+
+                let isEersteBezoek = false;
+                if (!wachtOpLicentie) {
+                    try {
+                        if (!localStorage.getItem('liturgieAssistentTourGezien')) {
+                            isEersteBezoek = true;
+                            const pulse = document.getElementById('rondleidingPulse');
+                            if (pulse) pulse.classList.remove('hidden');
+                            setTimeout(() => {
+                                if (!localStorage.getItem('liturgieAssistentTourGezien')) window.startUitleg();
+                            }, 600);
+                        }
+                    } catch(e) {}
+
+                    if (!isEersteBezoek) {
+                        try {
+                            const nietMeerTonen = localStorage.getItem('liturgieAssistentVideoNietAutomatisch');
+                            if (!nietMeerTonen) {
+                                setTimeout(() => {
+                                    if (typeof window.openVideoUitlegModal === 'function') {
+                                        window.openVideoUitlegModal(false);
+                                    }
+                                }, 850);
+                            }
+                        } catch(e) {}
+                    }
+                }
+            }).catch(() => {});
         }
                 
         laadCloudDatabase().then(() => {

@@ -807,6 +807,9 @@ test('PowerPoint OOXML-veiligheid: geen slide.background = { data } corruptie (h
     assert.ok(html.includes('vertalingSlide.addImage({ data: vertalingData, x: 0, y: 0, w: SLIDE_W, h: SLIDE_H })'), 'Vertaling-dia moet via addImage geplaatst worden');
     assert.ok(html.includes("sizing: { type: 'contain', w: SLIDE_W, h: SLIDE_H }"), 'Foto-dia sizing moet expliciete w en h bevatten');
     assert.ok(html.includes('diaTitel = diaTitel.charAt(0).toUpperCase() + diaTitel.slice(1)'), 'Dia-titels moeten met een hoofdletter starten');
+    const domHtml = fs.readFileSync(path.join(ROOT, 'dominee.html'), 'utf8');
+    assert.ok(domHtml.includes('appearance: none;') && domHtml.includes('whitespace-nowrap shrink-0'), 'dominee.html select-pijltjes en mobiele teller-badge moeten schoon gestyled zijn');
+    assert.ok(html.includes('id="licentieMeldingModal" class="fixed inset-0 z-[210]'), 'Licentie-modal mag niet boven het Google-inlogscherm (z-220) liggen');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
