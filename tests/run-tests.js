@@ -702,7 +702,7 @@ test('Bethelkerk praktijk-liturgieën (OB/DNP achteraan, haakjes-incipit, Schrif
         'Zegen'
     ].join('\n');
     const rKerst = liturgieImport.parseLiturgieLokaal(kerst, opts);
-    assert.strictEqual(rKerst.length, 10, `Verwacht 10 items uit Kerst-liturgie, kreeg ${rKerst.length}`);
+    assert.strictEqual(rKerst.length, 11, `Verwacht 11 items (incl. Collecte QR) uit Kerst-liturgie, kreeg ${rKerst.length}`);
     assert.strictEqual(rKerst[0].titel, 'Weerklank Lied 129');
     assert.strictEqual(rKerst[1].titel, 'Weerklank Lied 131');
     assert.deepStrictEqual(rKerst[1].verzen, [1, 4]);
@@ -718,8 +718,10 @@ test('Bethelkerk praktijk-liturgieën (OB/DNP achteraan, haakjes-incipit, Schrif
     assert.strictEqual(rKerst[7].titel, 'Weerklank Lied 564');
     assert.strictEqual(rKerst[8].titel, 'Weerklank Lied 455');
     assert.deepStrictEqual(rKerst[8].verzen, [1, 4]);
-    assert.strictEqual(rKerst[9].titel, 'Psalm 116');
-    assert.deepStrictEqual(rKerst[9].verzen, [1]);
+    assert.strictEqual(rKerst[9].type, 'QR');
+    assert.strictEqual(rKerst[9].titel, 'Collecte');
+    assert.strictEqual(rKerst[10].titel, 'Psalm 116');
+    assert.deepStrictEqual(rKerst[10].verzen, [1]);
 
     // Zelfde Bijbelboek met "en" of "&" tussen twee hoofdstukken
     const rMultiEn = liturgieImport.parseLiturgieLokaal('Schriftlezing: Handelingen 3:1-10 en 4:1-4', opts);

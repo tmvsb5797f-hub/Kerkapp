@@ -160,6 +160,20 @@
             const schoon = seg.replace(/^(?:[-•*]|\d+[.)])\s*/, '').trim();
             if (!schoon) continue;
 
+            // 0. Herken expliciet collecte-moment (automatische Collecte QR-dia op de juiste plek!)
+            const collecteMatch = schoon.length <= 85 && schoon.match(/^(?:(?:1e|2e|3e)?\s*collecte(?:n|moment)?|inzameling\s+(?:der|van\s+de)\s+gaven|dankoffer)(?:\s*[:\-–—|]\s*(.+)|\s+voor\s+(.+))?$/i);
+            if (collecteMatch) {
+                const doel = (collecteMatch[1] || collecteMatch[2] || '').trim();
+                resultaten.push({
+                    type: 'QR',
+                    titel: doel ? `Collecte: ${doel}` : 'Collecte',
+                    doel,
+                    origineel: schoon,
+                    verzen: []
+                });
+                continue;
+            }
+
             // 1. Check eerst of het een lied is (tenzij expliciet gemarkeerd als Schriftlezing/Bijbellezing)
             const isExplicieteLezing = /^(?:(?:\d+e\s+)?(?:schrift)?lezing|bijbellezing|bijbeltekst)\b/i.test(schoon);
             const liedMatch = !isExplicieteLezing && schoon.match(/\b(DNP\s*(?:Psalm|Ps\.?)\s*\d+[a-z]?|Psalm(?:en)?\s*\d+[a-z]?|Ps\.?\s*\d+[a-z]?|Weerklank(?:\s+(?:Lied|Psalm))?\s*\d+[a-z]?|WK\s*\d+[a-z]?|LW\s*\d+[a-z]?|PW\s*\d+[a-z]?|WL\s*\d+[a-z]?|Op\s+Toonhoogte\s*\d+[a-z]?|OTH\s*\d+[a-z]?|Opwekking(?:\s+Lied)?\s*\d+[a-z]?|Opw\.?\s*\d+[a-z]?|Liedboek\s*\d+[a-z]?|LB\s*\d+[a-z]?|Lied\s*\d+[a-z]?|Gezang\s*\d+[a-z]?|Gez\.?\s*\d+[a-z]?|GK\s*\d+[a-z]?|ELB?\s*\d+[a-z]?|Joh\.?\s*de\s*Heer\s*\d+[a-z]?|JdH\s*\d+[a-z]?|Hemelhoog\s*\d+[a-z]?|HH\s*\d+[a-z]?|Sela\s+[^\d,;]+)\b/i);

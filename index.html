@@ -8771,6 +8771,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                         type: 'QR',
                         titel: doelOms ? `Collecte: ${doelOms}` : 'Collecte',
                         tekst: qrImg,
+                        qrUrl: actieveTikkie?.url || '',
                         tikkieUrl: actieveTikkie?.url || '',
                         omschrijving: doelOms,
                         geldigTot: actieveTikkie?.geldigTot || ''
@@ -14504,7 +14505,8 @@ Bijbelliederen`;
                     const prompt = `Je analyseert een kerkelijke liturgie (Word, WhatsApp of e-mail). Lees inhoudelijk en herken UITSLUITEND in volgorde:
 1. "Zang" — psalm, lied of gezang (Psalm, Weerklank, Op Toonhoogte, DNP, Opwekking, Liedboek, etc.).
 2. "Schriftlezing" — Bijbelgedeelte (Bijbelboek + hoofdstuk:vers).
-Negeer mededelingen, collecte, gebed, namen, votum, zegen.
+3. "QR" — Collecte-moment (bijv. "Collecte", "Collecten", "Inzameling der gaven", "Dankoffer"). Gebruik als titel "Collecte" (of "Collecte: <doel>" als een doel genoemd staat).
+Negeer mededelingen, gebed, namen, votum, zegen.
 
 Geldige Bijbelboeken: ${bijbelBoeken.join(", ")}.
 Relevante liedtitels uit database (gebruik exact deze schrijfwijze bij match): ${referentieTitels}
@@ -14558,13 +14560,29 @@ ${veiligeTekst}
             // Filter en normaliseer herkende items
             const genormaliseerd = [];
             for (const item of herkendeItems) {
-                if (!item || (item.type !== "Zang" && item.type !== "Schriftlezing")) continue;
-                let titel = (item.titel || "").trim();
+                if (!item) continue;
+                const genType = (item.type === "Collecte") ? "QR" : item.type;
+                if (genType !== "Zang" && genType !== "Schriftlezing" && genType !== "QR") continue;
+                let titel = (item.titel || (genType === "QR" ? "Collecte" : "")).trim();
                 if (!titel) continue;
-                if (item.type === "Zang" && typeof window.expandeerLiedAfkorting === 'function') {
+                if (genType === "QR") {
+                    const doel = (item.doel || titel.replace(/^collecte\s*[:\-–—|]?\s*/i, '')).trim();
+                    genormaliseerd.push({
+                        type: "QR",
+                        titel: doel ? `Collecte: ${doel}` : "Collecte",
+                        doel,
+                        origineel: item.origineel || titel,
+                        gevondenVerzen: [],
+                        geselecteerdeVerzen: [],
+                        inCloud: false,
+                        definitieveTekst: " "
+                    });
+                    continue;
+                }
+                if (genType === "Zang" && typeof window.expandeerLiedAfkorting === 'function') {
                     titel = window.expandeerLiedAfkorting(titel);
                 }
-                if (item.type === "Zang") {
+                if (genType === "Zang") {
                     const origZang = String(item.origineel || '').trim();
                     const lwOrigMatch = origZang.match(/\b(?:LW|WL|WK|Weerklank(?!\s+Psalm))\s*(?:Lied\s+)?(\d+[a-z]?)\b/i);
                     const pwOrigMatch = origZang.match(/\b(?:PW|Weerklank\s+Psalm)\s*(\d+[a-z]?)\b/i);
@@ -14579,7 +14597,7 @@ ${veiligeTekst}
                         titel = titel.replace(/^DNP\s+/i, '');
                     }
                 }
-                if (item.type === "Zang" && window.LeerBrein && typeof window.LeerBrein.pasLeerRegelsToe === 'function') {
+                if (genType === "Zang" && window.LeerBrein && typeof window.LeerBrein.pasLeerRegelsToe === 'function') {
                     titel = window.LeerBrein.pasLeerRegelsToe(titel, item.origineel || titel);
                 }
                 const aiVersNummers = Array.isArray(item.verzen) ? item.verzen.map(v => parseInt(v, 10)).filter(n => !isNaN(n)) : [];
@@ -14587,7 +14605,7 @@ ${veiligeTekst}
                 const versNummers = [...new Set([...aiVersNummers, ...regexVersNummers])].sort((a, b) => a - b);
 
                 genormaliseerd.push({
-                    type: item.type,
+                    type: genType,
                     titel,
                     origineel: item.origineel || titel,
                     gevondenVerzen: versNummers,
@@ -14597,8 +14615,23 @@ ${veiligeTekst}
                 });
             }
 
-            // Haal liederen lokaal op en Schriftlezingen parallel op met timeout (6s per fetch)
+            // Haal liederen lokaal op, koppel actieve week-Tikkie QR bij Collecte, en Schriftlezingen parallel met timeout (6s per fetch)
             await Promise.all(genormaliseerd.map(async (entry) => {
+                if (entry.type === "QR") {
+                    const actieveTikkie = (typeof window.getActieveWeekTikkie === 'function') ? window.getActieveWeekTikkie() : null;
+                    const doelOms = (entry.doel || (actieveTikkie && actieveTikkie.omschrijving) || '').trim();
+                    const qrImg = (actieveTikkie && actieveTikkie.url && typeof window.maakTikkieQRDataURL === 'function')
+                        ? window.maakTikkieQRDataURL(actieveTikkie.url, doelOms)
+                        : (actieveTikkie && actieveTikkie.qrData ? actieveTikkie.qrData : '');
+                    entry.omschrijving = doelOms;
+                    entry.qrUrl = actieveTikkie?.url || '';
+                    entry.geldigTot = actieveTikkie?.geldigTot || '';
+                    if (qrImg) {
+                        entry.inCloud = true;
+                        entry.definitieveTekst = qrImg;
+                    }
+                    return;
+                }
                 if (entry.type === "Zang") {
                     const dbResult = window.zoekLiedInDatabase(entry.titel);
                     if (dbResult.inCloud) {
@@ -14690,14 +14723,18 @@ ${veiligeTekst}
 
         window.gevondenImportItems.forEach((item, index) => {
             const isChecked = (index in oudeChecks) ? oudeChecks[index] : true;
-            let icon = item.type === "Zang" ? "🎵" : "📖";
+            let icon = item.type === "Zang" ? "🎵" : (item.type === "QR" ? "💳" : "📖");
             const mistVerzen = Array.isArray(item.ontbrekendeVerzen) && item.ontbrekendeVerzen.length > 0;
 
-            let statusBadge = (item.inCloud && !mistVerzen)
-                ? `<span id="itemBadge_${index}" class="text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-emerald-200/50">✅ Compleet</span>`
-                : (item.inCloud && mistVerzen
-                    ? `<span id="itemBadge_${index}" class="text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-amber-300/70">⚠️ Mist vers ${escapeHtml(item.ontbrekendeVerzen.join(', '))}</span>`
-                    : `<span id="itemBadge_${index}" class="text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-amber-200/50">⚠️ Ontbreekt</span>`);
+            let statusBadge = item.type === "QR"
+                ? (item.inCloud
+                    ? `<span id="itemBadge_${index}" class="text-teal-700 bg-teal-50 dark:bg-teal-950/40 dark:text-teal-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-teal-200/60">✅ Week-Tikkie QR</span>`
+                    : `<span id="itemBadge_${index}" class="text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-amber-200/50">⚠️ Geen week-Tikkie</span>`)
+                : ((item.inCloud && !mistVerzen)
+                    ? `<span id="itemBadge_${index}" class="text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-emerald-200/50">✅ Compleet</span>`
+                    : (item.inCloud && mistVerzen
+                        ? `<span id="itemBadge_${index}" class="text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-amber-300/70">⚠️ Mist vers ${escapeHtml(item.ontbrekendeVerzen.join(', '))}</span>`
+                        : `<span id="itemBadge_${index}" class="text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-amber-200/50">⚠️ Ontbreekt</span>`));
 
             let actieSectie = '';
             if (item.type === "Zang") {
@@ -14769,9 +14806,9 @@ ${veiligeTekst}
                                     ${versBadge}
                                 </div>
                                 <div class="flex items-center gap-1.5 shrink-0">
-                                    <button type="button" onclick="event.stopPropagation(); window.toggleImportItemBewerken(${index})" class="px-2 py-0.5 rounded-lg text-[11px] font-semibold text-[#007AFF] bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200/60 dark:border-blue-800/50 transition-colors cursor-pointer" title="Pas liednaam, type of versnummers aan">
+                                    ${item.type !== 'QR' ? `<button type="button" onclick="event.stopPropagation(); window.toggleImportItemBewerken(${index})" class="px-2 py-0.5 rounded-lg text-[11px] font-semibold text-[#007AFF] bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200/60 dark:border-blue-800/50 transition-colors cursor-pointer" title="Pas liednaam, type of versnummers aan">
                                         ✏️ Aanpassen
-                                    </button>
+                                    </button>` : ''}
                                     ${statusBadge}
                                 </div>
                             </div>
@@ -14954,7 +14991,25 @@ ${veiligeTekst}
             let checkbox = document.getElementById(`importCheck_${index}`);
             if (!checkbox || !checkbox.checked) return;
 
-            if (item.type === "Schriftlezing") {
+            if (item.type === "QR") {
+                if (item.definitieveTekst && item.definitieveTekst.trim() && item.definitieveTekst !== " ") {
+                    directItems.push({
+                        type: "QR",
+                        titel: item.titel || "Collecte",
+                        tekst: item.definitieveTekst,
+                        qrUrl: item.qrUrl || "",
+                        tikkieUrl: item.qrUrl || "",
+                        omschrijving: item.omschrijving || "",
+                        geldigTot: item.geldigTot || ""
+                    });
+                } else {
+                    directItems.push({
+                        type: "Vrij",
+                        titel: item.titel || "Collecte",
+                        tekst: item.omschrijving ? `Collecte\n${item.omschrijving}` : "Collecte"
+                    });
+                }
+            } else if (item.type === "Schriftlezing") {
                 if (item.definitieveTekst && item.definitieveTekst.trim() && item.definitieveTekst !== " ") {
                     directItems.push({
                         type: "Schriftlezing",

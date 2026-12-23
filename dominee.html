@@ -591,6 +591,13 @@
                         : ((typeof window.extractVersNummersUitTitel === 'function') ? window.extractVersNummersUitTitel(volle) : []);
                     const titel = verzen.length > 0 ? `${basisTitel}: ${verzen.join(', ')}` : basisTitel;
                     domineeItems.push({ type: 'Zang', titel, basisTitel, verzen });
+                } else if (it.type === 'QR') {
+                    const doel = (it.doel || '').trim();
+                    domineeItems.push({
+                        type: 'QR',
+                        titel: doel ? `Collecte: ${doel}` : 'Collecte',
+                        doel
+                    });
                 } else if (it.titel) {
                     const bParsed = window.BijbelRef ? window.BijbelRef.parseBijbelReferentie(it.titel) : null;
                     domineeItems.push({
