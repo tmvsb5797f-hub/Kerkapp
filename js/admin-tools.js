@@ -622,63 +622,80 @@
 
         container.innerHTML = `
             <!-- 1. Zondagochtend-statuscheck -->
-            <div class="p-3.5 rounded-2xl bg-gray-50 dark:bg-white/5 border border-gray-200/70 dark:border-white/10 space-y-2.5">
+            <div class="p-4 rounded-2xl bg-white dark:bg-[#242426] border border-black/[0.06] dark:border-white/10 shadow-2xs space-y-3">
                 <div class="flex items-center justify-between gap-2">
-                    <div>
-                        <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">🩺 Zondagochtend-statuscheck</div>
-                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Live controle van liederen, Bijbel-API, AI, Tikkie en komende dienst</div>
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-300 flex items-center justify-center text-sm shrink-0">🩺</div>
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">Zondagochtend-statuscheck</div>
+                            <div class="text-[10px] text-gray-500 dark:text-gray-400">Live controle van liederen, Bijbel-API, AI, Tikkie en komende dienst</div>
+                        </div>
                     </div>
                     <button type="button" onclick="window.AdminTools?.voerStatusCheckUit()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-[#007AFF] hover:bg-blue-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer shrink-0">🔄 Nu testen</button>
                 </div>
                 <div id="adminStatusCheckBox"></div>
             </div>
 
-            <!-- 2. Team-mededeling / Pop-up -->
-            <div class="mt-3 p-3.5 rounded-2xl bg-gray-50 dark:bg-white/5 border border-gray-200/70 dark:border-white/10 space-y-2.5">
-                <div class="flex items-center justify-between gap-2">
-                    <div>
-                        <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">📢 Team-mededeling / Pop-up</div>
-                        <div class="text-[10px] text-gray-500 dark:text-gray-400">Elk teamlid ziet dit 1× na het inloggen (nooit voor meelezers)</div>
+            <!-- 2 & 3. Mededeling + Tikkie-planner naast elkaar op desktop -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 mt-3.5">
+                <!-- Team-mededeling / Pop-up -->
+                <div class="p-4 rounded-2xl bg-white dark:bg-[#242426] border border-black/[0.06] dark:border-white/10 shadow-2xs flex flex-col gap-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] flex items-center justify-center text-sm shrink-0">📢</div>
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">Team-mededeling</div>
+                                <div class="text-[10px] text-gray-500 dark:text-gray-400">1× pop-up na inloggen (nooit voor meelezers)</div>
+                            </div>
+                        </div>
+                        ${medActief ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300 shrink-0">● Actief</span>` : ''}
                     </div>
-                    ${medActief ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300 shrink-0">● Actief</span>` : ''}
-                </div>
-                ${medActief ? `
-                <div class="p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 flex items-start justify-between gap-2">
-                    <div class="min-w-0 text-xs">
-                        <div class="font-bold text-[#1D1D1F] dark:text-white">${esc(med.titel)}</div>
-                        <div class="text-[11px] text-gray-600 dark:text-gray-300 whitespace-pre-line mt-0.5">${esc(med.bericht)}</div>
-                        <div class="text-[10px] text-gray-400 mt-1">${med.totDatumIso ? `Verloopt na ${esc(med.totDatumIso)}` : 'Geen einddatum'}</div>
+                    ${medActief ? `
+                    <div class="p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 flex items-start justify-between gap-2">
+                        <div class="min-w-0 text-xs">
+                            <div class="font-bold text-[#1D1D1F] dark:text-white">${esc(med.titel)}</div>
+                            <div class="text-[11px] text-gray-600 dark:text-gray-300 whitespace-pre-line mt-0.5">${esc(med.bericht)}</div>
+                            <div class="text-[10px] text-gray-400 mt-1">${med.totDatumIso ? `Verloopt na ${esc(med.totDatumIso)}` : 'Geen einddatum'}</div>
+                        </div>
+                        <button type="button" onclick="window.AdminTools?.verwijderMededeling()" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white dark:bg-white/10 text-red-600 hover:bg-red-50 border border-red-200/60 cursor-pointer shrink-0">Intrekken</button>
+                    </div>` : ''}
+                    <input id="adminMedTitelInput" type="text" placeholder="Titel (bijv. Let op: zondag extra collecte)" value="${medActief ? esc(med.titel) : ''}" class="w-full bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#007AFF]"/>
+                    <textarea id="adminMedBerichtInput" rows="2" placeholder="Korte uitleg voor het beamerteam..." class="w-full bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#007AFF]">${medActief ? esc(med.bericht) : ''}</textarea>
+                    <div class="flex items-center gap-2 mt-auto pt-1">
+                        <input id="adminMedTotDatumInput" type="date" value="${medActief && med.totDatumIso ? esc(med.totDatumIso) : ''}" title="Optionele einddatum (t/m)" class="flex-1 bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-xl px-2.5 py-2 text-xs outline-none focus:border-[#007AFF]"/>
+                        <button type="button" onclick="window.AdminTools?.slaMededelingOp()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#007AFF] hover:bg-blue-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer shrink-0">Publiceren</button>
                     </div>
-                    <button type="button" onclick="window.AdminTools?.verwijderMededeling()" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white dark:bg-white/10 text-red-600 hover:bg-red-50 border border-red-200/60 cursor-pointer shrink-0">Intrekken</button>
-                </div>` : ''}
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <input id="adminMedTitelInput" type="text" placeholder="Titel (bijv. Let op: zondag extra collecte)" value="${medActief ? esc(med.titel) : ''}" class="sm:col-span-2 bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#007AFF]"/>
-                    <input id="adminMedTotDatumInput" type="date" value="${medActief && med.totDatumIso ? esc(med.totDatumIso) : ''}" title="Optionele einddatum (t/m)" class="bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#007AFF]"/>
                 </div>
-                <textarea id="adminMedBerichtInput" rows="2" placeholder="Korte uitleg voor het beamerteam..." class="w-full bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#007AFF]">${medActief ? esc(med.bericht) : ''}</textarea>
-                <button type="button" onclick="window.AdminTools?.slaMededelingOp()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[#007AFF] hover:bg-blue-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer">📢 Mededeling opslaan &amp; tonen</button>
-            </div>
 
-            <!-- 3. Tikkie-planner per datum -->
-            <div class="mt-3 p-3.5 rounded-2xl bg-gray-50 dark:bg-white/5 border border-gray-200/70 dark:border-white/10 space-y-2.5">
-                <div>
-                    <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">💳 Tikkie-planner per datum</div>
-                    <div class="text-[10px] text-gray-500 dark:text-gray-400">Plan Tikkies vooruit (bijv. 1e &amp; 2e Kerstdag of Pasen) — de app kiest automatisch de juiste QR bij de dienstdatum!</div>
+                <!-- Tikkie-planner per datum -->
+                <div class="p-4 rounded-2xl bg-white dark:bg-[#242426] border border-black/[0.06] dark:border-white/10 shadow-2xs flex flex-col gap-2.5">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-300 flex items-center justify-center text-sm shrink-0">💳</div>
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">Tikkie-planner per datum</div>
+                            <div class="text-[10px] text-gray-500 dark:text-gray-400">Automatisch de juiste QR bij de gekozen dienstdatum</div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input id="adminTikkieDatumInput" type="date" value="${esc(vandaagIso)}" class="bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-xl px-2.5 py-2 text-xs outline-none focus:border-[#007AFF]"/>
+                        <input id="adminTikkieOmsInput" type="text" placeholder="Doel (bijv. Diaconie)" class="bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#007AFF]"/>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input id="adminTikkieUrlInput" type="url" placeholder="https://tikkie.me/pay/..." class="flex-1 min-w-0 bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#007AFF]"/>
+                        <button type="button" onclick="window.AdminTools?.voegGeplandeTikkieToe()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs active:scale-95 transition-all cursor-pointer shrink-0">+ Inplannen</button>
+                    </div>
+                    <div class="space-y-1.5 max-h-36 overflow-y-auto">${tikkieRijen || '<p class="text-[11px] text-gray-400">Nog geen Tikkies vooruit ingepland (standaard Week-Tikkie is actief).</p>'}</div>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                    <input id="adminTikkieDatumInput" type="date" value="${esc(vandaagIso)}" class="sm:col-span-4 bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#007AFF]"/>
-                    <input id="adminTikkieOmsInput" type="text" placeholder="Doel (bijv. Diaconie)" class="sm:col-span-3 bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#007AFF]"/>
-                    <input id="adminTikkieUrlInput" type="url" placeholder="https://tikkie.me/pay/..." class="sm:col-span-5 bg-white dark:bg-[#2C2C2E] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#007AFF]"/>
-                </div>
-                <button type="button" onclick="window.AdminTools?.voegGeplandeTikkieToe()" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs active:scale-95 transition-all cursor-pointer">+ Tikkie inplannen</button>
-                <div class="space-y-1.5">${tikkieRijen || '<p class="text-[11px] text-gray-400">Nog geen Tikkies vooruit ingepland (standaard Week-Tikkie is actief).</p>'}</div>
             </div>
 
             <!-- 4. 1-klik Cloud Back-up -->
-            <div class="mt-3 p-3.5 rounded-2xl bg-blue-50/60 dark:bg-blue-950/25 border border-blue-200/60 dark:border-blue-800/40 flex flex-wrap items-center justify-between gap-3">
-                <div class="min-w-0">
-                    <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">💾 Reservekopie (Back-up)</div>
-                    <div class="text-[10px] text-gray-500 dark:text-gray-400">Download alle ${bibStats.totaal} liederen, geleerde Brein-regels en Tikkie-planning als één JSON-bestand.</div>
+            <div class="mt-3.5 p-4 rounded-2xl bg-gradient-to-r from-blue-50/80 to-indigo-50/70 dark:from-blue-950/30 dark:to-indigo-950/30 border border-blue-200/60 dark:border-blue-800/40 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-xl bg-white dark:bg-white/10 text-[#007AFF] flex items-center justify-center text-sm shadow-2xs shrink-0">💾</div>
+                    <div class="min-w-0">
+                        <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">Reservekopie (Back-up)</div>
+                        <div class="text-[10px] text-gray-600 dark:text-gray-400">Download alle ${bibStats.totaal} liederen, geleerde Brein-regels en Tikkie-planning als één JSON-bestand.</div>
+                    </div>
                 </div>
                 <button type="button" onclick="window.AdminTools?.downloadBackupJson()" class="px-4 py-2 rounded-xl text-xs font-bold bg-[#007AFF] hover:bg-blue-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer shrink-0">💾 Download back-up (.json)</button>
             </div>

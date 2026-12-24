@@ -986,16 +986,31 @@
         }
     }
 
+    const ADMIN_TAB_META = {
+        team: { titel: '👥 Teamleden', sub: 'Keur nieuwe Google-accounts goed en beheer rollen' },
+        apparaten: { titel: '🖥️ Vertrouwde kerk-apparaten', sub: 'Kerk-computers die automatisch zonder Google-inlog mogen openen' },
+        logboek: { titel: '📝 Bibliotheek-logboek', sub: 'Overzicht van alle toegevoegde en aangepaste liederen' },
+        statistieken: { titel: '📊 Overzicht & Statistieken', sub: 'Live gebruikerskaart, 7-dagen grafiek, meelezers per dienst en top liederen' },
+        brein: { titel: '🧠 Zelflerend Brein', sub: 'Goedgekeurde leerregels, correctievoorstellen van het team en feedback' },
+        tools: { titel: '🛠️ Zondag & Beheertools', sub: 'Live systeemcheck, team-mededeling, Tikkie-planner en cloud back-up' }
+    };
+
     function wisselAdminTab(tab) {
         _actieveAdminTab = tab;
+        const meta = ADMIN_TAB_META[tab] || ADMIN_TAB_META.team;
+        const headerTitel = document.getElementById('adminTabHeaderTitel');
+        const headerSub = document.getElementById('adminTabHeaderSub');
+        if (headerTitel) headerTitel.textContent = meta.titel;
+        if (headerSub) headerSub.textContent = meta.sub;
+
         ['team', 'apparaten', 'logboek', 'statistieken', 'brein', 'tools'].forEach(t => {
             const btn = document.getElementById('adminTabBtn_' + t);
             const panel = document.getElementById('adminTabPanel_' + t);
             const actief = t === tab;
             if (btn) {
                 btn.className = actief
-                    ? 'flex-1 py-2 px-2.5 rounded-xl text-xs font-bold bg-white dark:bg-[#2C2C2E] text-[#007AFF] shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap'
-                    : 'flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-[#1D1D1F] dark:hover:text-white transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap';
+                    ? 'md:w-full py-2 px-3 rounded-xl text-xs font-bold bg-white dark:bg-[#2C2C2E] text-[#007AFF] shadow-xs ring-1 ring-black/[0.04] dark:ring-white/10 transition-all cursor-pointer flex items-center justify-between gap-2 whitespace-nowrap shrink-0'
+                    : 'md:w-full py-2 px-3 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-white/60 dark:hover:bg-white/5 hover:text-[#1D1D1F] dark:hover:text-white transition-all cursor-pointer flex items-center justify-between gap-2 whitespace-nowrap shrink-0';
             }
             if (panel) panel.classList.toggle('hidden', !actief);
         });
@@ -1508,7 +1523,7 @@
                     <div id="adminGeoMapCanvas" class="w-full h-56 sm:h-64 bg-slate-100 dark:bg-slate-900 relative z-0"></div>
                 </div>
 
-                <!-- 2. KPI Kaarten -->
+                <!-- 2. KPI Kaarten (strak 3-koloms overzicht op desktop) -->
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mt-3">
                     <div class="p-3 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40">
                         <div class="text-[11px] font-semibold text-blue-700 dark:text-blue-300">👥 Teamleden</div>

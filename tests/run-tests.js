@@ -868,6 +868,8 @@ test('Beheerder-dashboard uitbreidingen (js/admin-tools.js): mededeling, statusc
     ]);
     assert.strictEqual(top[0].titel, 'Psalm 116');
     assert.strictEqual(top[0].aantal, 2);
+    assert.ok(html.includes('id="adminTabHeaderTitel"') && html.includes('max-w-4xl'), 'macOS sidebar dashboard UI ontbreekt');
+    assert.strictEqual(html.includes('window.openVideoUitlegModal(false)'), false, 'Uitlegvideo mag niet automatisch bij opstarten openen');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
