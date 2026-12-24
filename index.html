@@ -453,6 +453,66 @@
         -webkit-overflow-scrolling: touch;
     }
 
+    /* Beheerder-dashboard: vederlichte 60/120fps layout zonder geneste backdrop-blur GPU-lag */
+    .admin-dashboard-backdrop {
+        background-color: rgba(15, 23, 42, 0.52);
+        padding: max(0.5rem, env(safe-area-inset-top, 0px)) max(0.5rem, env(safe-area-inset-right, 0px)) max(0.5rem, env(safe-area-inset-bottom, 0px)) max(0.5rem, env(safe-area-inset-left, 0px));
+    }
+    .admin-dashboard-shell {
+        contain: layout style;
+    }
+    .admin-nav-btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.5rem 0.75rem;
+        border-radius: 0.75rem;
+        font-size: 0.75rem;
+        line-height: 1rem;
+        font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+        color: #4B5563;
+        background-color: transparent;
+        transition: background-color 140ms ease, color 140ms ease;
+    }
+    .admin-nav-btn:hover {
+        background-color: rgba(255, 255, 255, 0.65);
+        color: #1D1D1F;
+    }
+    .admin-nav-btn[data-active="true"] {
+        font-weight: 700;
+        color: #007AFF;
+        background-color: #FFFFFF;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+    }
+    .dark .admin-nav-btn {
+        color: #D1D5DB;
+    }
+    .dark .admin-nav-btn:hover {
+        background-color: rgba(255, 255, 255, 0.06);
+        color: #FFFFFF;
+    }
+    .dark .admin-nav-btn[data-active="true"] {
+        color: #60A5FA;
+        background-color: #2C2C2E;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+    @media (min-width: 768px) {
+        .admin-nav-btn {
+            width: 100%;
+        }
+    }
+    @keyframes adminPanelFadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+    .admin-panel-fade {
+        animation: adminPanelFadeIn 130ms ease-out;
+    }
+
     /* Apple Spring Popover & Chat Animatie (Chatwolk verschijnt vloeiend vanuit dock) */
     @keyframes chatWindowPopIn {
         0% {
@@ -2200,10 +2260,10 @@
 </div>
 
 <!-- BEHEERDER-DASHBOARD MODAL (ALLEEN ZICHTBAAR VOOR BEHEERDERS — macOS Settings Layout) -->
-<div id="adminDashboardModal" class="fixed inset-0 z-[155] hidden items-center justify-center bg-black/50 modal-backdrop-safe p-2 sm:p-4 overscroll-contain" onclick="if(event.target === this) window.AuthAdmin?.sluitAdminDashboard()">
-    <div class="bg-[#FAFAFC] dark:bg-[#161618] w-full max-w-4xl rounded-2xl sm:rounded-[28px] shadow-[0_28px_80px_-14px_rgba(0,0,0,0.4)] border border-black/[0.07] dark:border-white/10 overflow-hidden flex flex-col max-h-[90dvh] modal-animate">
-        <!-- Bovenbalk -->
-        <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-black/[0.06] dark:border-white/10 flex items-center justify-between gap-3 flex-shrink-0 bg-white/90 dark:bg-[#1C1C1E]/95 backdrop-blur-xl">
+<div id="adminDashboardModal" class="fixed inset-0 z-[155] hidden items-center justify-center admin-dashboard-backdrop overscroll-contain" onclick="if(event.target === this) window.AuthAdmin?.sluitAdminDashboard()">
+    <div class="admin-dashboard-shell bg-[#FAFAFC] dark:bg-[#161618] w-full max-w-4xl h-[88dvh] md:h-[min(680px,86dvh)] rounded-2xl sm:rounded-[24px] shadow-2xl border border-black/[0.08] dark:border-white/10 overflow-hidden flex flex-col">
+        <!-- Bovenbalk (solid kleur i.p.v. dure backdrop-blur voor 60/120fps scroll) -->
+        <div class="px-4 sm:px-6 py-3 sm:py-3.5 border-b border-black/[0.06] dark:border-white/10 flex items-center justify-between gap-3 flex-shrink-0 bg-white dark:bg-[#1C1C1E]">
             <div class="flex items-center gap-3 min-w-0">
                 <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center text-base shadow-sm shrink-0">👑</div>
                 <div class="min-w-0">
@@ -2220,72 +2280,73 @@
         <!-- Hoofdgebied: Zijbalk op desktop + schone inhoudskolom -->
         <div class="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
             <!-- Navigatie (horizontale pill-balk op mobiel, macOS sidebar op desktop) -->
-            <nav aria-label="Dashboard navigatie" class="md:w-52 md:shrink-0 border-b md:border-b-0 md:border-r border-black/[0.06] dark:border-white/10 bg-[#F2F2F7]/80 dark:bg-[#1C1C1E]/70 p-2 md:p-3 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto no-scrollbar">
+            <nav aria-label="Dashboard navigatie" class="md:w-52 md:shrink-0 border-b md:border-b-0 md:border-r border-black/[0.06] dark:border-white/10 bg-[#F2F2F7] dark:bg-[#1C1C1E] p-2 md:p-3 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto no-scrollbar shrink-0">
                 <div class="hidden md:block px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Toegang</div>
-                <button type="button" id="adminTabBtn_team" onclick="window.AuthAdmin?.wisselAdminTab('team')" class="admin-nav-btn">
+                <button type="button" id="adminTabBtn_team" data-active="true" onclick="window.AuthAdmin?.wisselAdminTab('team')" class="admin-nav-btn">
                     <span class="flex items-center gap-2 min-w-0"><span>👥</span><span class="truncate">Team</span></span>
                     <span id="adminTabTeamBadge" class="hidden px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[9px] font-bold shrink-0">0</span>
                 </button>
-                <button type="button" id="adminTabBtn_apparaten" onclick="window.AuthAdmin?.wisselAdminTab('apparaten')" class="admin-nav-btn">
+                <button type="button" id="adminTabBtn_apparaten" data-active="false" onclick="window.AuthAdmin?.wisselAdminTab('apparaten')" class="admin-nav-btn">
                     <span class="flex items-center gap-2 min-w-0"><span>🖥️</span><span class="truncate">Apparaten</span></span>
                 </button>
-                <button type="button" id="adminTabBtn_logboek" onclick="window.AuthAdmin?.wisselAdminTab('logboek')" class="admin-nav-btn">
+                <button type="button" id="adminTabBtn_logboek" data-active="false" onclick="window.AuthAdmin?.wisselAdminTab('logboek')" class="admin-nav-btn">
                     <span class="flex items-center gap-2 min-w-0"><span>📝</span><span class="truncate">Logboek</span></span>
                 </button>
 
                 <div class="hidden md:block px-2.5 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Inzicht</div>
-                <button type="button" id="adminTabBtn_statistieken" onclick="window.AuthAdmin?.wisselAdminTab('statistieken')" class="admin-nav-btn">
+                <button type="button" id="adminTabBtn_statistieken" data-active="false" onclick="window.AuthAdmin?.wisselAdminTab('statistieken')" class="admin-nav-btn">
                     <span class="flex items-center gap-2 min-w-0"><span>📊</span><span class="truncate">Overzicht</span></span>
                 </button>
-                <button type="button" id="adminTabBtn_brein" onclick="window.AuthAdmin?.wisselAdminTab('brein')" class="admin-nav-btn">
+                <button type="button" id="adminTabBtn_brein" data-active="false" onclick="window.AuthAdmin?.wisselAdminTab('brein')" class="admin-nav-btn">
                     <span class="flex items-center gap-2 min-w-0"><span>🧠</span><span class="truncate">Brein</span></span>
                     <span id="adminTabBreinBadge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-bold shrink-0">0</span>
                 </button>
 
                 <div class="hidden md:block px-2.5 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Zondag &amp; Beheer</div>
-                <button type="button" id="adminTabBtn_tools" onclick="window.AuthAdmin?.wisselAdminTab('tools')" class="admin-nav-btn">
+                <button type="button" id="adminTabBtn_tools" data-active="false" onclick="window.AuthAdmin?.wisselAdminTab('tools')" class="admin-nav-btn">
                     <span class="flex items-center gap-2 min-w-0"><span>🛠️</span><span class="truncate">Tools</span></span>
                 </button>
             </nav>
 
             <!-- Inhoudskolom -->
-            <div class="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 space-y-4">
+            <div id="adminContentScroll" class="flex-1 min-w-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4" style="-webkit-overflow-scrolling: touch;">
                 <div class="flex items-center justify-between gap-2 pb-3 border-b border-black/[0.06] dark:border-white/10">
                     <div class="min-w-0">
                         <h4 id="adminTabHeaderTitel" class="text-sm sm:text-base font-bold text-[#1D1D1F] dark:text-white tracking-tight">👥 Teamleden</h4>
                         <p id="adminTabHeaderSub" class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">Keur nieuwe Google-accounts goed en beheer rollen</p>
                     </div>
+                    <button type="button" id="adminTabRefreshBtn" onclick="window.AuthAdmin?.verversActieveAdminTab()" class="hidden px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white dark:bg-[#242426] border border-black/[0.08] dark:border-white/10 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0" title="Gegevens opnieuw ophalen">↻ Verversen</button>
                 </div>
 
-                <div id="adminTabPanel_team" class="tab-pane-animate">
+                <div id="adminTabPanel_team">
                     <div id="adminTeamLijst" class="space-y-3">
                         <p class="text-xs text-gray-400 text-center py-6">Teamleden laden...</p>
                     </div>
                 </div>
 
-                <div id="adminTabPanel_apparaten" class="hidden tab-pane-animate">
+                <div id="adminTabPanel_apparaten" class="hidden">
                     <div id="adminApparatenLijst" class="space-y-3">
                         <p class="text-xs text-gray-400 text-center py-6">Vertrouwde kerk-apparaten laden...</p>
                     </div>
                 </div>
 
-                <div id="adminTabPanel_logboek" class="hidden space-y-3 tab-pane-animate">
+                <div id="adminTabPanel_logboek" class="hidden space-y-3">
                     <div class="flex items-center gap-2">
-                        <input id="adminLogboekZoek" type="text" oninput="window.AuthAdmin?.laadAdminLogboekTab()" placeholder="Zoek op lied, persoon of gemeente..." class="flex-1 bg-white dark:bg-[#242426] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs outline-none focus:border-[#007AFF] shadow-2xs"/>
-                        <button type="button" onclick="window.AuthAdmin?.laadAdminLogboekTab()" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-white dark:bg-[#242426] border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-200 hover:bg-gray-50 cursor-pointer shadow-2xs">↻</button>
+                        <input id="adminLogboekZoek" type="text" oninput="window.AuthAdmin?.filterAdminLogboekLijst()" placeholder="Zoek op lied, persoon of gemeente..." class="flex-1 bg-white dark:bg-[#242426] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs outline-none focus:border-[#007AFF]"/>
+                        <button type="button" onclick="window.AuthAdmin?.laadAdminLogboekTab(true)" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-white dark:bg-[#242426] border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-200 hover:bg-gray-50 cursor-pointer" title="Logboek opnieuw ophalen">↻</button>
                     </div>
                     <div id="adminLogboekLijst" class="space-y-2"></div>
                 </div>
 
-                <div id="adminTabPanel_statistieken" class="hidden tab-pane-animate">
+                <div id="adminTabPanel_statistieken" class="hidden">
                     <div id="adminStatsInhoud"></div>
                 </div>
 
-                <div id="adminTabPanel_brein" class="hidden tab-pane-animate">
+                <div id="adminTabPanel_brein" class="hidden">
                     <div id="adminBreinInhoud"></div>
                 </div>
 
-                <div id="adminTabPanel_tools" class="hidden tab-pane-animate">
+                <div id="adminTabPanel_tools" class="hidden">
                     <div id="adminToolsInhoud"></div>
                 </div>
             </div>

@@ -114,7 +114,9 @@
                 bewaarInCache();
                 werkBreinBadgeBij();
                 const panel = document.getElementById('adminTabPanel_brein');
-                if (panel && !panel.classList.contains('hidden')) {
+                const active = document.activeElement;
+                const typendInBrein = Boolean(panel && active && panel.contains(active) && ['INPUT', 'TEXTAREA', 'SELECT'].includes((active.tagName || '').toUpperCase()));
+                if (panel && !panel.classList.contains('hidden') && !typendInBrein) {
                     renderAdminBreinTab();
                 }
             }, () => {});

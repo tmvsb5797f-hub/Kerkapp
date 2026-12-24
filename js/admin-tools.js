@@ -17,6 +17,17 @@
         geplandeTikkies: {}     // { [gemeenteSlug]: [{ id, datumIso, url, omschrijving, door, op }] }
     };
     let _statusResultaten = null;
+    let _statusCheckBezig = false;
+
+    function isTypendInToolsPanel() {
+        if (typeof document === 'undefined') return false;
+        const active = document.activeElement;
+        if (!active) return false;
+        const tag = (active.tagName || '').toUpperCase();
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return false;
+        const panel = document.getElementById('adminTabPanel_tools');
+        return Boolean(panel && panel.contains(active));
+    }
 
     function esc(str) {
         if (typeof global.escapeHtml === 'function') return global.escapeHtml(str);
@@ -104,7 +115,7 @@
                 };
                 bewaarInCache();
                 const panel = document.getElementById('adminTabPanel_tools');
-                if (panel && !panel.classList.contains('hidden')) {
+                if (panel && !panel.classList.contains('hidden') && !isTypendInToolsPanel()) {
                     renderAdminToolsTab();
                 }
                 if (typeof global.updateTikkieKnopUI === 'function') global.updateTikkieKnopUI();
@@ -275,111 +286,110 @@
     }
 
     // =====================================================================
-    // 2. ZONDAGOCHTEND-STATUSCHECK
+    // 2. ZONDAGOCHTEND-STATUSCHECK (volledig parallel via Promise.all)
     // =====================================================================
     async function voerStatusCheckUit() {
+        if (_statusCheckBezig) return;
+        _statusCheckBezig = true;
         const box = document.getElementById('adminStatusCheckBox');
         if (box) {
             box.innerHTML = '<div class="text-xs text-gray-400 py-3 text-center">🩺 Systemen testen...</div>';
         }
 
-        const checks = [];
-        const dbObj = global.liederenDatabase || {};
-        const schoneLiederen = Object.keys(dbObj).filter(k => !k.startsWith('__') && !k.startsWith('_'));
-        checks.push({
-            naam: 'Cloud Liederen-DB',
-            ok: schoneLiederen.length > 0,
-            detail: schoneLiederen.length > 0 ? `${schoneLiederen.length} liederen geladen` : 'Geen liederen in geheugen'
-        });
-
-        // HSV Bijbel API
-        let bijbelOk = false;
-        let bijbelDetail = 'Niet bereikbaar';
         try {
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 5000);
-            const r = await fetch('https://bolls.life/get-verse/HSV17/43/3/16/', { signal: ctrl.signal });
-            clearTimeout(timer);
-            bijbelOk = r.ok;
-            bijbelDetail = r.ok ? 'HSV17 online & snel' : `HTTP ${r.status}`;
-        } catch (e) {
-            bijbelDetail = 'Offline / time-out';
-        }
-        checks.push({ naam: 'HSV Bijbel-API', ok: bijbelOk, detail: bijbelDetail });
+            const dbObj = global.liederenDatabase || {};
+            const schoneLiederen = Object.keys(dbObj).filter(k => !k.startsWith('__') && !k.startsWith('_'));
+            const dbCheck = {
+                naam: 'Cloud Liederen-DB',
+                ok: schoneLiederen.length > 0,
+                detail: schoneLiederen.length > 0 ? `${schoneLiederen.length} liederen geladen` : 'Geen liederen in geheugen'
+            };
 
-        // Gemini AI-proxy (test het echte /v1beta/models endpoint met CORS-headers)
-        let aiOk = false;
-        let aiDetail = 'Niet gecontroleerd';
-        try {
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 6000);
-            const r = await fetch('https://gemini-proxy.kerkapp.workers.dev/v1beta/models', { method: 'GET', signal: ctrl.signal });
-            clearTimeout(timer);
-            if (r.ok) {
-                let aantalModellen = 0;
-                try {
-                    const j = await r.json();
-                    if (j && Array.isArray(j.models)) aantalModellen = j.models.length;
-                } catch (e) {}
-                aiOk = true;
-                aiDetail = aantalModellen > 0 ? `Online (${aantalModellen} modellen)` : 'Online & bereikbaar';
-            } else {
-                aiOk = false;
-                aiDetail = `HTTP ${r.status}`;
-            }
-        } catch (e) {
-            aiDetail = 'Offline / geblokkeerd';
-        }
-        checks.push({ naam: 'Gemini AI-proxy', ok: aiOk, detail: aiDetail });
-
-        // Actieve Week-Tikkie (incl. geplande Tikkie)
-        const tikkie = (typeof global.getActieveWeekTikkie === 'function') ? global.getActieveWeekTikkie() : null;
-        const vandaagIso = naarLokaleIsoDag(new Date());
-        let tikkieOk = Boolean(tikkie && (tikkie.url || tikkie.qrData));
-        let tikkieDetail = 'Geen Tikkie ingesteld';
-        let tikkieWaarschuwing = false;
-        if (tikkieOk) {
-            if (tikkie.gepland) {
-                tikkieDetail = `Gepland (${tikkie.geplandDatum}): ${tikkie.omschrijving || 'Kerk'}`;
-            } else if (tikkie.geldigTot && tikkie.geldigTot < vandaagIso) {
-                tikkieWaarschuwing = true;
-                tikkieOk = false;
-                tikkieDetail = `Verlopen sinds ${tikkie.geldigTot}`;
-            } else {
-                tikkieDetail = tikkie.geldigTot ? `Geldig t/m ${tikkie.geldigTot}` : `Actief (${tikkie.omschrijving || 'Kerk'})`;
-            }
-        }
-        checks.push({ naam: 'Collecte / Tikkie QR', ok: tikkieOk, warn: tikkieWaarschuwing || !tikkieOk, detail: tikkieDetail });
-
-        // Komende dienst (Archief / Dominee-inzendingen)
-        let dienstOk = false;
-        let dienstDetail = 'Nog geen recente dienst gevonden';
-        if (_db) {
-            try {
-                const snap = await _db.collection('liturgieen').orderBy('opgeslagenOp', 'desc').limit(30).get();
-                let domineeOpen = 0;
-                let laatsteArchief = null;
-                snap.forEach(doc => {
-                    if (doc.id.startsWith('sys_') || doc.id.startsWith('__')) return;
-                    const d = doc.data() || {};
-                    if (d.bron === 'dominee' && !d.ingeladen) domineeOpen++;
-                    else if (!laatsteArchief && d.bron !== 'dominee' && !String(d.bron || '').startsWith('systeem_')) {
-                        laatsteArchief = d;
-                    }
-                });
-                if (domineeOpen > 0 || laatsteArchief) {
-                    dienstOk = true;
-                    const delen = [];
-                    if (domineeOpen > 0) delen.push(`${domineeOpen} dominee-inzending(en) klaar`);
-                    if (laatsteArchief) delen.push(`Archief: ${laatsteArchief.datum || 'Zonder datum'}`);
-                    dienstDetail = delen.join(' · ');
+            const tikkie = (typeof global.getActieveWeekTikkie === 'function') ? global.getActieveWeekTikkie() : null;
+            const vandaagIso = naarLokaleIsoDag(new Date());
+            let tikkieOk = Boolean(tikkie && (tikkie.url || tikkie.qrData));
+            let tikkieDetail = 'Geen Tikkie ingesteld';
+            let tikkieWaarschuwing = false;
+            if (tikkieOk) {
+                if (tikkie.gepland) {
+                    tikkieDetail = `Gepland (${tikkie.geplandDatum}): ${tikkie.omschrijving || 'Kerk'}`;
+                } else if (tikkie.geldigTot && tikkie.geldigTot < vandaagIso) {
+                    tikkieWaarschuwing = true;
+                    tikkieOk = false;
+                    tikkieDetail = `Verlopen sinds ${tikkie.geldigTot}`;
+                } else {
+                    tikkieDetail = tikkie.geldigTot ? `Geldig t/m ${tikkie.geldigTot}` : `Actief (${tikkie.omschrijving || 'Kerk'})`;
                 }
-            } catch (e) {}
-        }
-        checks.push({ naam: 'Komende dienst', ok: dienstOk, warn: !dienstOk, detail: dienstDetail });
+            }
+            const tikkieCheck = { naam: 'Collecte / Tikkie QR', ok: tikkieOk, warn: tikkieWaarschuwing || !tikkieOk, detail: tikkieDetail };
 
-        _statusResultaten = { checks, tijd: new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) };
-        tekenStatusCheckUI();
+            // Draai alle netwerkchecks tegelijk (i.p.v. achter elkaar)
+            const [bijbelCheck, aiCheck, dienstCheck] = await Promise.all([
+                (async () => {
+                    try {
+                        const ctrl = new AbortController();
+                        const timer = setTimeout(() => ctrl.abort(), 4000);
+                        const r = await fetch('https://bolls.life/get-verse/HSV17/43/3/16/', { signal: ctrl.signal });
+                        clearTimeout(timer);
+                        return { naam: 'HSV Bijbel-API', ok: r.ok, detail: r.ok ? 'HSV17 online & snel' : `HTTP ${r.status}` };
+                    } catch (e) {
+                        return { naam: 'HSV Bijbel-API', ok: false, detail: 'Offline / time-out' };
+                    }
+                })(),
+                (async () => {
+                    try {
+                        const ctrl = new AbortController();
+                        const timer = setTimeout(() => ctrl.abort(), 4500);
+                        const r = await fetch('https://gemini-proxy.kerkapp.workers.dev/v1beta/models', { method: 'GET', signal: ctrl.signal });
+                        clearTimeout(timer);
+                        if (r.ok) {
+                            let aantalModellen = 0;
+                            try {
+                                const j = await r.json();
+                                if (j && Array.isArray(j.models)) aantalModellen = j.models.length;
+                            } catch (e) {}
+                            return { naam: 'Gemini AI-proxy', ok: true, detail: aantalModellen > 0 ? `Online (${aantalModellen} modellen)` : 'Online & bereikbaar' };
+                        }
+                        return { naam: 'Gemini AI-proxy', ok: false, detail: `HTTP ${r.status}` };
+                    } catch (e) {
+                        return { naam: 'Gemini AI-proxy', ok: false, detail: 'Offline / geblokkeerd' };
+                    }
+                })(),
+                (async () => {
+                    let dienstOk = false;
+                    let dienstDetail = 'Nog geen recente dienst gevonden';
+                    if (_db) {
+                        try {
+                            const snap = await _db.collection('liturgieen').orderBy('opgeslagenOp', 'desc').limit(25).get();
+                            let domineeOpen = 0;
+                            let laatsteArchief = null;
+                            snap.forEach(doc => {
+                                if (doc.id.startsWith('sys_') || doc.id.startsWith('__')) return;
+                                const d = doc.data() || {};
+                                if (d.bron === 'dominee' && !d.ingeladen) domineeOpen++;
+                                else if (!laatsteArchief && d.bron !== 'dominee' && !String(d.bron || '').startsWith('systeem_')) {
+                                    laatsteArchief = d;
+                                }
+                            });
+                            if (domineeOpen > 0 || laatsteArchief) {
+                                dienstOk = true;
+                                const delen = [];
+                                if (domineeOpen > 0) delen.push(`${domineeOpen} dominee-inzending(en) klaar`);
+                                if (laatsteArchief) delen.push(`Archief: ${laatsteArchief.datum || 'Zonder datum'}`);
+                                dienstDetail = delen.join(' · ');
+                            }
+                        } catch (e) {}
+                    }
+                    return { naam: 'Komende dienst', ok: dienstOk, warn: !dienstOk, detail: dienstDetail };
+                })()
+            ]);
+
+            const checks = [dbCheck, bijbelCheck, aiCheck, tikkieCheck, dienstCheck];
+            _statusResultaten = { checks, tijd: new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) };
+            tekenStatusCheckUI();
+        } finally {
+            _statusCheckBezig = false;
+        }
     }
 
     function tekenStatusCheckUI() {
@@ -458,15 +468,18 @@
             .map(([titel, aantal]) => ({ titel, aantal }));
     }
 
-    async function laadOverzichtExtras(hostContainer) {
+    async function laadOverzichtExtras(hostContainer, voorgeladenArchiefDocs) {
         const target = hostContainer || document.getElementById('adminOverzichtExtrasBox');
         if (!target || !_db) return;
         target.innerHTML = '<div class="text-xs text-gray-400 text-center py-3">Meelezers &amp; liederen-statistieken laden...</div>';
 
         try {
+            const heeftArchief = Array.isArray(voorgeladenArchiefDocs);
             const [meeleesSnap, litSnap] = await Promise.all([
                 _db.collection('meelees').orderBy('gemaaktOp', 'desc').limit(15).get().catch(() => null),
-                _db.collection('liturgieen').orderBy('opgeslagenOp', 'desc').limit(100).get().catch(() => null)
+                heeftArchief
+                    ? Promise.resolve(null)
+                    : _db.collection('liturgieen').orderBy('opgeslagenOp', 'desc').limit(100).get().catch(() => null)
             ]);
 
             const meeleesLijst = [];
@@ -483,8 +496,8 @@
                 });
             }
 
-            const archiefDocs = [];
-            if (litSnap) {
+            const archiefDocs = heeftArchief ? voorgeladenArchiefDocs : [];
+            if (!heeftArchief && litSnap) {
                 litSnap.forEach(doc => {
                     if (doc.id.startsWith('sys_') || doc.id.startsWith('__')) return;
                     const d = doc.data() || {};
@@ -702,7 +715,13 @@
         `;
 
         if (!_statusResultaten) {
-            voerStatusCheckUit();
+            const box = document.getElementById('adminStatusCheckBox');
+            if (box) box.innerHTML = '<div class="text-xs text-gray-400 py-3 text-center">🩺 Systemen testen...</div>';
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => voerStatusCheckUit());
+            } else {
+                voerStatusCheckUit();
+            }
         } else {
             tekenStatusCheckUI();
         }

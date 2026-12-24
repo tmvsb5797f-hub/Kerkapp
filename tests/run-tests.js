@@ -868,7 +868,9 @@ test('Beheerder-dashboard uitbreidingen (js/admin-tools.js): mededeling, statusc
     ]);
     assert.strictEqual(top[0].titel, 'Psalm 116');
     assert.strictEqual(top[0].aantal, 2);
-    assert.ok(html.includes('id="adminTabHeaderTitel"') && html.includes('max-w-4xl'), 'macOS sidebar dashboard UI ontbreekt');
+    assert.ok(html.includes('id="adminTabHeaderTitel"') && html.includes('max-w-4xl') && html.includes('admin-dashboard-backdrop'), 'macOS sidebar dashboard UI en lichte backdrop ontbreken');
+    assert.ok(html.includes('oninput="window.AuthAdmin?.filterAdminLogboekLijst()"'), 'Logboek zoekveld moet direct lokaal filteren zonder Firestore-spam');
+    assert.ok(toolsSrc.includes('const [bijbelCheck, aiCheck, dienstCheck] = await Promise.all(['), 'Statuscheck moet netwerkchecks parallel uitvoeren');
     assert.strictEqual(html.includes('window.openVideoUitlegModal(false)'), false, 'Uitlegvideo mag niet automatisch bij opstarten openen');
 });
 

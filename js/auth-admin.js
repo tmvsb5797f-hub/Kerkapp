@@ -44,9 +44,22 @@
     let _actieveUsersListenerUid = null;
     let _initResolve = null;
     let _adminLeafletMap = null;
+    let _adminLogboekCache = null; // { entries: [], fetchedAt: number }
+    let _adminStatsCache = null;   // { fetchedAt: number, rendered: boolean }
+    let _adminStatsBezig = false;
+    const ADMIN_CACHE_TTL_MS = 60 * 1000;
     let _eersteAdminSnapshotGehad = false;
     const _gezienePendingUids = new Set();
     const _weggeklikteBannerUids = new Set();
+
+    function isTypendInElement(containerId) {
+        const active = document.activeElement;
+        if (!active) return false;
+        const tag = (active.tagName || '').toUpperCase();
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return false;
+        const box = document.getElementById(containerId);
+        return Boolean(box && box.contains(active));
+    }
 
     function stuurNieuweAanvraagEmail(profiel) {
         if (!profiel || typeof fetch !== 'function') return;
@@ -715,11 +728,11 @@
                     toonGateStatus('pending', profiel);
                 }
 
-                // Als Beheerder-dashboard openstaat, ververs de actieve tab live
+                // Als Beheerder-dashboard openstaat, ververs de actieve tab live (maar niet terwijl de gebruiker in een invoerveld typt)
                 const dash = document.getElementById('adminDashboardModal');
                 if (dash && !dash.classList.contains('hidden')) {
-                    if (_actieveAdminTab === 'team') renderAdminTeamTab();
-                    else if (_actieveAdminTab === 'apparaten') renderAdminApparatenTab();
+                    if (_actieveAdminTab === 'team' && !isTypendInElement('adminTabPanel_team')) renderAdminTeamTab();
+                    else if (_actieveAdminTab === 'apparaten' && !isTypendInElement('adminTabPanel_apparaten')) renderAdminApparatenTab();
                 }
             } catch (e) {
                 console.error('Fout bij controleren accountstatus:', e);
@@ -984,6 +997,9 @@
             try { _adminLeafletMap.remove(); } catch (e) {}
             _adminLeafletMap = null;
         }
+        if (_adminStatsCache) {
+            _adminStatsCache.rendered = false;
+        }
     }
 
     const ADMIN_TAB_META = {
@@ -995,30 +1011,41 @@
         tools: { titel: '🛠️ Zondag & Beheertools', sub: 'Live systeemcheck, team-mededeling, Tikkie-planner en cloud back-up' }
     };
 
+    function verversActieveAdminTab() {
+        if (_actieveAdminTab === 'logboek') laadAdminLogboekTab(true);
+        else if (_actieveAdminTab === 'statistieken') laadAdminStatistiekenTab(true);
+        else if (_actieveAdminTab === 'tools' && global.AdminTools && typeof global.AdminTools.voerStatusCheckUit === 'function') {
+            global.AdminTools.voerStatusCheckUit();
+        }
+    }
+
     function wisselAdminTab(tab) {
         _actieveAdminTab = tab;
         const meta = ADMIN_TAB_META[tab] || ADMIN_TAB_META.team;
         const headerTitel = document.getElementById('adminTabHeaderTitel');
         const headerSub = document.getElementById('adminTabHeaderSub');
+        const refreshBtn = document.getElementById('adminTabRefreshBtn');
+        const scrollEl = document.getElementById('adminContentScroll');
         if (headerTitel) headerTitel.textContent = meta.titel;
         if (headerSub) headerSub.textContent = meta.sub;
+        if (refreshBtn) refreshBtn.classList.toggle('hidden', !['logboek', 'statistieken', 'tools'].includes(tab));
+        if (scrollEl) scrollEl.scrollTop = 0;
 
         ['team', 'apparaten', 'logboek', 'statistieken', 'brein', 'tools'].forEach(t => {
             const btn = document.getElementById('adminTabBtn_' + t);
             const panel = document.getElementById('adminTabPanel_' + t);
             const actief = t === tab;
-            if (btn) {
-                btn.className = actief
-                    ? 'md:w-full py-2 px-3 rounded-xl text-xs font-bold bg-white dark:bg-[#2C2C2E] text-[#007AFF] shadow-xs ring-1 ring-black/[0.04] dark:ring-white/10 transition-all cursor-pointer flex items-center justify-between gap-2 whitespace-nowrap shrink-0'
-                    : 'md:w-full py-2 px-3 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-white/60 dark:hover:bg-white/5 hover:text-[#1D1D1F] dark:hover:text-white transition-all cursor-pointer flex items-center justify-between gap-2 whitespace-nowrap shrink-0';
+            if (btn) btn.dataset.active = actief ? 'true' : 'false';
+            if (panel) {
+                panel.classList.toggle('hidden', !actief);
+                panel.classList.toggle('admin-panel-fade', actief);
             }
-            if (panel) panel.classList.toggle('hidden', !actief);
         });
 
         if (tab === 'team') renderAdminTeamTab();
         else if (tab === 'apparaten') renderAdminApparatenTab();
-        else if (tab === 'logboek') laadAdminLogboekTab();
-        else if (tab === 'statistieken') laadAdminStatistiekenTab();
+        else if (tab === 'logboek') laadAdminLogboekTab(false);
+        else if (tab === 'statistieken') laadAdminStatistiekenTab(false);
         else if (tab === 'brein' && global.LeerBrein && typeof global.LeerBrein.renderAdminBreinTab === 'function') {
             global.LeerBrein.renderAdminBreinTab();
         } else if (tab === 'tools' && global.AdminTools && typeof global.AdminTools.renderAdminToolsTab === 'function') {
@@ -1318,61 +1345,95 @@
         container.innerHTML = html;
     }
 
-    async function laadAdminLogboekTab() {
+    function filterAdminLogboekLijst() {
+        const container = document.getElementById('adminLogboekLijst');
+        if (!container) return;
+        const entries = (_adminLogboekCache && Array.isArray(_adminLogboekCache.entries)) ? _adminLogboekCache.entries : [];
+        const zoek = (document.getElementById('adminLogboekZoek')?.value || '').trim().toLowerCase();
+        const gefilterd = zoek
+            ? entries.filter(e =>
+                (e.titel || '').toLowerCase().includes(zoek) ||
+                (e.afzender || '').toLowerCase().includes(zoek) ||
+                (e.gemeente || '').toLowerCase().includes(zoek)
+            )
+            : entries;
+
+        if (gefilterd.length === 0) {
+            container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Geen logboekregels gevonden.</p>';
+            return;
+        }
+
+        container.innerHTML = gefilterd.slice(0, 120).map(e => {
+            const badgeClass = e.actie === 'verwijderd'
+                ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
+                : (e.actie === 'bijgewerkt'
+                    ? 'bg-blue-100 text-[#007AFF] dark:bg-blue-900/40 dark:text-blue-300'
+                    : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300');
+            return `
+            <div class="p-2.5 rounded-xl bg-white dark:bg-[#2C2C2E] border border-gray-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase ${badgeClass}">${esc(e.actie || 'nieuw')}</span>
+                        <span class="text-xs font-bold text-[#1D1D1F] dark:text-white truncate">${esc(e.titel || '')}</span>
+                        ${e.verzenAantal ? `<span class="text-[10px] text-gray-400">(${esc(e.verzenAantal)} verzen)</span>` : ''}
+                    </div>
+                    <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 truncate">
+                        👤 <strong>${esc(e.afzender || 'Onbekend')}</strong> · ⛪ ${esc(e.gemeente || '')}
+                    </div>
+                </div>
+                <span class="text-[10px] text-gray-400 font-mono shrink-0">${esc(formatDatumTijd(e.tijdstip))}</span>
+            </div>`;
+        }).join('');
+    }
+
+    async function laadAdminLogboekTab(forceRefresh = false) {
         const container = document.getElementById('adminLogboekLijst');
         if (!container || !_db) return;
-        container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Logboek ophalen...</p>';
+
+        // Direct uit cache tonen (0ms) zolang verser dan 60s
+        if (!forceRefresh && _adminLogboekCache && (Date.now() - _adminLogboekCache.fetchedAt < ADMIN_CACHE_TTL_MS)) {
+            filterAdminLogboekLijst();
+            return;
+        }
+
+        if (!_adminLogboekCache) {
+            container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Logboek ophalen...</p>';
+        }
         try {
             const snap = await _db.collection('liturgieen').doc(BIBLIOTHEEK_LOG_DOC_ID).get();
             const entries = (snap.exists && Array.isArray(snap.data()?.entries)) ? snap.data().entries : [];
-            const zoek = (document.getElementById('adminLogboekZoek')?.value || '').trim().toLowerCase();
-            const gefilterd = zoek
-                ? entries.filter(e =>
-                    (e.titel || '').toLowerCase().includes(zoek) ||
-                    (e.afzender || '').toLowerCase().includes(zoek) ||
-                    (e.gemeente || '').toLowerCase().includes(zoek)
-                )
-                : entries;
-
-            if (gefilterd.length === 0) {
-                container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Geen logboekregels gevonden.</p>';
-                return;
-            }
-
-            container.innerHTML = gefilterd.map(e => {
-                const badgeClass = e.actie === 'verwijderd'
-                    ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
-                    : (e.actie === 'bijgewerkt'
-                        ? 'bg-blue-100 text-[#007AFF] dark:bg-blue-900/40 dark:text-blue-300'
-                        : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300');
-                return `
-                <div class="p-2.5 rounded-xl bg-white dark:bg-[#2C2C2E] border border-gray-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
-                    <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase ${badgeClass}">${esc(e.actie || 'nieuw')}</span>
-                            <span class="text-xs font-bold text-[#1D1D1F] dark:text-white truncate">${esc(e.titel || '')}</span>
-                            ${e.verzenAantal ? `<span class="text-[10px] text-gray-400">(${esc(e.verzenAantal)} verzen)</span>` : ''}
-                        </div>
-                        <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 truncate">
-                            👤 <strong>${esc(e.afzender || 'Onbekend')}</strong> · ⛪ ${esc(e.gemeente || '')}
-                        </div>
-                    </div>
-                    <span class="text-[10px] text-gray-400 font-mono shrink-0">${esc(formatDatumTijd(e.tijdstip))}</span>
-                </div>`;
-            }).join('');
+            _adminLogboekCache = { entries, fetchedAt: Date.now() };
+            filterAdminLogboekLijst();
         } catch (e) {
-            container.innerHTML = '<p class="text-xs text-red-500 text-center py-6">Kon logboek niet ophalen.</p>';
+            if (!_adminLogboekCache) {
+                container.innerHTML = '<p class="text-xs text-red-500 text-center py-6">Kon logboek niet ophalen.</p>';
+            }
         }
     }
 
-    async function laadAdminStatistiekenTab() {
+    async function laadAdminStatistiekenTab(forceRefresh = false) {
         const container = document.getElementById('adminStatsInhoud');
         if (!container || !_db) return;
-        container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Statistieken &amp; kaart laden...</p>';
+
+        // Direct 0ms tonen als overzicht al gerenderd én verser dan 60s is
+        if (!forceRefresh && _adminStatsCache && _adminStatsCache.rendered && (Date.now() - _adminStatsCache.fetchedAt < ADMIN_CACHE_TTL_MS)) {
+            if (_adminLeafletMap) {
+                requestAnimationFrame(() => {
+                    try { _adminLeafletMap.invalidateSize(); } catch (e) {}
+                });
+            }
+            return;
+        }
+        if (_adminStatsBezig && !forceRefresh) return;
+        _adminStatsBezig = true;
+
+        if (!container.innerHTML.trim() || forceRefresh) {
+            container.innerHTML = '<p class="text-xs text-gray-400 text-center py-8">Statistieken &amp; kaart laden...</p>';
+        }
 
         try {
             const [litSnap, usersSnap, bezoekenSnap] = await Promise.all([
-                _db.collection('liturgieen').limit(250).get(),
+                _db.collection('liturgieen').limit(150).get(),
                 getUsersDocRef().get().catch(() => null),
                 _db.collection('stats').doc('bezoeken').get().catch(() => null)
             ]);
@@ -1390,13 +1451,17 @@
 
             let archiefAantal = 0;
             let domineeAantal = 0;
+            const archiefDocs = [];
             const perGemeente = {};
             litSnap.forEach(doc => {
                 if (doc.id.startsWith('__') || doc.id.startsWith('sys_')) return;
                 const d = doc.data() || {};
-                if (d.bron === 'systeem_log' || d.bron === 'systeem_users') return;
+                if (String(d.bron || '').startsWith('systeem_')) return;
                 if (d.bron === 'dominee') domineeAantal++;
-                else archiefAantal++;
+                else {
+                    archiefAantal++;
+                    archiefDocs.push(d);
+                }
                 const gem = (d.gemeente || 'Onbekende gemeente').trim();
                 perGemeente[gem] = (perGemeente[gem] || 0) + 1;
             });
@@ -1584,14 +1649,17 @@
                 <div id="adminOverzichtExtrasBox"></div>
             `;
 
-            // Render interactieve topografische Leaflet-kaart + extra statistieken
+            // Render interactieve topografische Leaflet-kaart + extra statistieken (zonder dubbele liturgieen-query!)
+            _adminStatsCache = { fetchedAt: Date.now(), rendered: true };
             renderAdminKaart(pins);
             if (global.AdminTools && typeof global.AdminTools.laadOverzichtExtras === 'function') {
-                global.AdminTools.laadOverzichtExtras(document.getElementById('adminOverzichtExtrasBox'));
+                global.AdminTools.laadOverzichtExtras(document.getElementById('adminOverzichtExtrasBox'), archiefDocs);
             }
         } catch (e) {
             console.error('Statistieken fout:', e);
             container.innerHTML = '<p class="text-xs text-red-500 text-center py-6">Kon statistieken niet laden.</p>';
+        } finally {
+            _adminStatsBezig = false;
         }
     }
 
@@ -1611,7 +1679,7 @@
         }
 
         const isDark = document.documentElement.classList.contains('dark');
-        const map = L.map(mapEl, { zoomControl: true, attributionControl: false }).setView([52.08, 5.12], 7);
+        const map = L.map(mapEl, { zoomControl: true, attributionControl: false, preferCanvas: true }).setView([52.08, 5.12], 7);
         _adminLeafletMap = map;
 
         // OpenStreetMap standaard tiles (100% gratis, nooit een API-key nodig!)
@@ -1823,6 +1891,8 @@
         openAdminDashboard,
         sluitAdminDashboard,
         wisselAdminTab,
+        verversActieveAdminTab,
+        filterAdminLogboekLijst,
         laadAdminLogboekTab,
         laadAdminStatistiekenTab,
         zoomKaartOpNederland,
