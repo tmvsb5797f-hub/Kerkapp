@@ -821,6 +821,7 @@ test('PowerPoint OOXML-veiligheid: geen slide.background = { data } corruptie (h
     assert.ok(html.includes('fixed bottom-5 left-4 z-[400]') && html.includes('whitespace-nowrap shrink-0">Dia 0b</span>'), 'Meelees preview-knop linksonder en Dia 0b whitespace-nowrap ontbreken');
     const authSrc = fs.readFileSync(path.join(ROOT, 'js', 'auth-admin.js'), 'utf8');
     assert.ok(authSrc.includes('function logInMetGoogleRedirect()') && authSrc.includes('_googlePopupTimer = setTimeout'), 'Google popup-timeout en redirect-fallback ontbreken in auth-admin.js');
+    assert.ok(html.includes('id="kerstQrTipModal"') && html.includes('new Date(2026, 11, 27, 0, 0, 0, 0)'), 'Tijdelijke Kerst QR-tip pop-up met automatische verloopdatum (27 dec 2026) ontbreekt');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);

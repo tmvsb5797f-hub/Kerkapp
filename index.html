@@ -1923,6 +1923,30 @@
     </div>
 </div>
 
+<!-- TIJDELIJKE KERST QR-TIP MODAL (verdwijnt automatisch vanaf 27 december 2026) -->
+<div id="kerstQrTipModal" class="fixed inset-0 z-[205] hidden items-center justify-center bg-black/50 modal-backdrop-safe transition-opacity p-3 sm:p-4" onclick="if(event.target === this) window.sluitKerstQrTip(false)">
+    <div class="bg-white dark:bg-[#1C1C1E] dark:text-white rounded-[24px] sm:rounded-[28px] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.3)] ring-1 ring-black/[0.06] dark:ring-white/10 w-full max-w-md overflow-hidden flex flex-col transform transition-all modal-animate">
+        <div class="p-5 sm:p-6 flex flex-col items-center text-center gap-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-300 flex items-center justify-center text-2xl shadow-2xs">
+                🎄
+            </div>
+            <div>
+                <h3 class="text-base sm:text-lg font-bold text-[#1D1D1F] dark:text-white">Tip voor Eerste &amp; Tweede Kerstdag</h3>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Even opletten met de Collecte / Tikkie QR-codes</p>
+            </div>
+            <div class="w-full text-left bg-[#F5F5F7] dark:bg-white/[0.06] rounded-2xl p-3.5 sm:p-4 border border-gray-200/70 dark:border-white/10 text-xs sm:text-[13px] text-gray-700 dark:text-gray-200 leading-relaxed space-y-2.5">
+                <p><strong class="text-[#1D1D1F] dark:text-white">1. Eerst 25 dec helemaal afmaken &amp; exporteren</strong> — zet de Tikkie van Eerste Kerstdag actief en exporteer die PowerPoint (dan zit de QR vast in de dia's én in de Meelees-link).</p>
+                <p><strong class="text-[#1D1D1F] dark:text-white">2. Daarna pas de Tikkie van 26 dec instellen</strong> — voor Tweede Kerstdag maakt de app bij een andere datum automatisch een aparte Meelees-QR aan.</p>
+                <p class="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50/90 dark:bg-amber-950/40 rounded-xl px-2.5 py-2 border border-amber-200/70 dark:border-amber-800/40">⚠️ Haal je Eerste Kerstdag later terug uit het Archief nadat 26 dec al actief is? Check dan even of de juiste Tikkie-QR erop staat.</p>
+            </div>
+            <p class="text-[10px] text-gray-400 dark:text-gray-500">Deze melding verdwijnt automatisch na Tweede Kerstdag.</p>
+            <button type="button" onclick="window.sluitKerstQrTip(true)" class="w-full py-3 px-4 rounded-xl bg-[#007AFF] hover:bg-blue-600 text-white text-sm font-bold shadow-md transition-all active:scale-95 cursor-pointer">
+                Begrepen ✓
+            </button>
+        </div>
+    </div>
+</div>
+
 <!-- EERSTE-BEZOEK LICENTIE MELDING MODAL -->
 <div id="licentieMeldingModal" class="fixed inset-0 z-[210] hidden items-center justify-center bg-black/50 modal-backdrop-safe transition-opacity p-3 sm:p-4">
     <div class="bg-white dark:bg-[#1C1C1E] dark:text-white rounded-[24px] sm:rounded-[28px] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.3)] ring-1 ring-black/[0.06] dark:ring-white/10 w-full max-w-md overflow-hidden flex flex-col transform transition-all modal-animate">
@@ -12391,6 +12415,25 @@ Bijbelliederen`;
         checkBijbelAPI();
         ontdekAI().then(() => { console.log("AI Modellen geladen."); });
 
+        if (typeof window.toonKerstQrTipIndienActief === 'function') {
+            window.toonKerstQrTipIndienActief = window.toonKerstQrTipIndienActief;
+        }
+        window.sluitKerstQrTip = function(onthoud = true) {
+            if (onthoud) {
+                try { localStorage.setItem('kerkapp_kerst_qr_tip_2026', '1'); } catch (e) {}
+            }
+            const m = document.getElementById('kerstQrTipModal');
+            if (m) {
+                m.classList.add('hidden');
+                m.classList.remove('flex');
+            }
+        };
+        const isKerstTipPeriode = () => {
+            const nu = new Date();
+            const eindKerst = new Date(2026, 11, 27, 0, 0, 0, 0); // 27 dec 2026 00:00 lokale tijd
+            return nu < eindKerst;
+        };
+
         // Eerste bezoek / onboarding pas tonen NA inloggen of vertrouwd apparaat (nooit over het inlogscherm heen!)
         const isPubliekNu = Boolean(window.AuthAdmin && typeof window.AuthAdmin.isPubliekeModus === 'function' && window.AuthAdmin.isPubliekeModus());
         if (!isPubliekNu) {
@@ -12423,16 +12466,33 @@ Bijbelliederen`;
                     } catch(e) {}
 
                     if (!isEersteBezoek) {
+                        // Tijdelijke Kerst QR-tip (alleen t/m Tweede Kerstdag 26 dec 2026, één keer per apparaat)
+                        let toonKerstTip = false;
                         try {
-                            const nietMeerTonen = localStorage.getItem('liturgieAssistentVideoNietAutomatisch');
-                            if (!nietMeerTonen) {
+                            if (isKerstTipPeriode() && !localStorage.getItem('kerkapp_kerst_qr_tip_2026')) {
+                                toonKerstTip = true;
                                 setTimeout(() => {
-                                    if (typeof window.openVideoUitlegModal === 'function') {
-                                        window.openVideoUitlegModal(false);
+                                    const km = document.getElementById('kerstQrTipModal');
+                                    if (km && isKerstTipPeriode() && !localStorage.getItem('kerkapp_kerst_qr_tip_2026')) {
+                                        km.classList.remove('hidden');
+                                        km.classList.add('flex');
                                     }
-                                }, 850);
+                                }, 550);
                             }
                         } catch(e) {}
+
+                        if (!toonKerstTip) {
+                            try {
+                                const nietMeerTonen = localStorage.getItem('liturgieAssistentVideoNietAutomatisch');
+                                if (!nietMeerTonen) {
+                                    setTimeout(() => {
+                                        if (typeof window.openVideoUitlegModal === 'function') {
+                                            window.openVideoUitlegModal(false);
+                                        }
+                                    }, 850);
+                                }
+                            } catch(e) {}
+                        }
                     }
                 }
             }).catch(() => {});
