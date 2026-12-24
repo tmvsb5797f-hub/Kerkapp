@@ -833,6 +833,7 @@ test('Beheerder-dashboard uitbreidingen (js/admin-tools.js): mededeling, statusc
     const sw = fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8');
 
     assert.strictEqual(/\.doc\(\s*['"]__[^'"]+__['"]\s*\)/.test(toolsSrc), false, 'admin-tools.js mag geen gereserveerde __...__ Firestore doc-IDs gebruiken');
+    assert.ok(toolsSrc.includes('https://gemini-proxy.kerkapp.workers.dev/v1beta/models'), 'AI-proxy statuscheck moet /v1beta/models testen');
     assert.ok(html.includes('<script src="js/admin-tools.js"></script>') && html.includes('id="adminTabBtn_tools"') && html.includes('id="teamMededelingModal"'), 'Tools-tabblad en mededeling-modal ontbreken in index.html');
     assert.ok(sw.includes('./js/admin-tools.js'), 'admin-tools.js moet in service-worker APP_SHELL staan');
 

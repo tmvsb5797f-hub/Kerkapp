@@ -307,16 +307,26 @@
         }
         checks.push({ naam: 'HSV Bijbel-API', ok: bijbelOk, detail: bijbelDetail });
 
-        // Gemini AI-proxy
+        // Gemini AI-proxy (test het echte /v1beta/models endpoint met CORS-headers)
         let aiOk = false;
         let aiDetail = 'Niet gecontroleerd';
         try {
             const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 5000);
-            const r = await fetch('https://gemini-proxy.kerkapp.workers.dev/', { method: 'GET', signal: ctrl.signal });
+            const timer = setTimeout(() => ctrl.abort(), 6000);
+            const r = await fetch('https://gemini-proxy.kerkapp.workers.dev/v1beta/models', { method: 'GET', signal: ctrl.signal });
             clearTimeout(timer);
-            aiOk = r.status < 500;
-            aiDetail = aiOk ? 'AI-proxy bereikbaar' : `HTTP ${r.status}`;
+            if (r.ok) {
+                let aantalModellen = 0;
+                try {
+                    const j = await r.json();
+                    if (j && Array.isArray(j.models)) aantalModellen = j.models.length;
+                } catch (e) {}
+                aiOk = true;
+                aiDetail = aantalModellen > 0 ? `Online (${aantalModellen} modellen)` : 'Online & bereikbaar';
+            } else {
+                aiOk = false;
+                aiDetail = `HTTP ${r.status}`;
+            }
         } catch (e) {
             aiDetail = 'Offline / geblokkeerd';
         }
