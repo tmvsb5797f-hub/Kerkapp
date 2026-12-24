@@ -988,7 +988,7 @@
 
     function wisselAdminTab(tab) {
         _actieveAdminTab = tab;
-        ['team', 'apparaten', 'logboek', 'statistieken', 'brein'].forEach(t => {
+        ['team', 'apparaten', 'logboek', 'statistieken', 'brein', 'tools'].forEach(t => {
             const btn = document.getElementById('adminTabBtn_' + t);
             const panel = document.getElementById('adminTabPanel_' + t);
             const actief = t === tab;
@@ -1006,6 +1006,8 @@
         else if (tab === 'statistieken') laadAdminStatistiekenTab();
         else if (tab === 'brein' && global.LeerBrein && typeof global.LeerBrein.renderAdminBreinTab === 'function') {
             global.LeerBrein.renderAdminBreinTab();
+        } else if (tab === 'tools' && global.AdminTools && typeof global.AdminTools.renderAdminToolsTab === 'function') {
+            global.AdminTools.renderAdminToolsTab();
         }
     }
 
@@ -1563,10 +1565,15 @@
                         ${platformBadges ? `<div class="pt-2 border-t border-gray-100 dark:border-white/10"><h4 class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1.5">📱 Apparaten</h4><div class="flex flex-wrap gap-1.5">${platformBadges}</div></div>` : ''}
                     </div>
                 </div>
+                <!-- 5. Meelezers per dienst, Top gezongen liederen & Bibliotheek-overzicht -->
+                <div id="adminOverzichtExtrasBox"></div>
             `;
 
-            // Render interactieve topografische Leaflet-kaart
+            // Render interactieve topografische Leaflet-kaart + extra statistieken
             renderAdminKaart(pins);
+            if (global.AdminTools && typeof global.AdminTools.laadOverzichtExtras === 'function') {
+                global.AdminTools.laadOverzichtExtras(document.getElementById('adminOverzichtExtrasBox'));
+            }
         } catch (e) {
             console.error('Statistieken fout:', e);
             container.innerHTML = '<p class="text-xs text-red-500 text-center py-6">Kon statistieken niet laden.</p>';

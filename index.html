@@ -85,6 +85,7 @@
 <script src="js/auth-admin.js?v=102"></script>
 <script src="js/leer-brein.js"></script>
 <script src="js/seizoen-thema.js"></script>
+<script src="js/admin-tools.js"></script>
 
 <style>
     html {
@@ -1923,6 +1924,23 @@
     </div>
 </div>
 
+<!-- DYNAMISCHE TEAM-MEDEDELING MODAL (INGESTELD VIA 👑 BEHEER → 🛠️ TOOLS) -->
+<div id="teamMededelingModal" class="fixed inset-0 z-[206] hidden items-center justify-center bg-black/50 modal-backdrop-safe transition-opacity p-3 sm:p-4" onclick="if(event.target === this) window.AdminTools?.sluitTeamMededelingPopup(false)">
+    <div class="bg-white dark:bg-[#1C1C1E] dark:text-white rounded-[24px] sm:rounded-[28px] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.3)] ring-1 ring-black/[0.06] dark:ring-white/10 w-full max-w-md overflow-hidden flex flex-col transform transition-all modal-animate">
+        <div class="p-5 sm:p-6 flex flex-col items-center text-center gap-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] flex items-center justify-center text-2xl shadow-2xs">📢</div>
+            <div>
+                <h3 id="teamMededelingTitel" class="text-base sm:text-lg font-bold text-[#1D1D1F] dark:text-white">Mededeling van beheer</h3>
+                <p id="teamMededelingMeta" class="text-[11px] text-gray-500 dark:text-gray-400 mt-1"></p>
+            </div>
+            <div id="teamMededelingTekst" class="w-full text-left bg-[#F5F5F7] dark:bg-white/[0.06] rounded-2xl p-3.5 sm:p-4 border border-gray-200/70 dark:border-white/10 text-xs sm:text-[13px] text-gray-700 dark:text-gray-200 leading-relaxed whitespace-pre-line"></div>
+            <button type="button" onclick="window.AdminTools?.sluitTeamMededelingPopup(true)" class="w-full py-3 px-4 rounded-xl bg-[#007AFF] hover:bg-blue-600 text-white text-sm font-bold shadow-md transition-all active:scale-95 cursor-pointer">
+                Begrepen ✓
+            </button>
+        </div>
+    </div>
+</div>
+
 <!-- TIJDELIJKE KERST QR-TIP MODAL (verdwijnt automatisch vanaf 27 december 2026) -->
 <div id="kerstQrTipModal" class="fixed inset-0 z-[205] hidden items-center justify-center bg-black/50 modal-backdrop-safe transition-opacity p-3 sm:p-4" onclick="if(event.target === this) window.sluitKerstQrTip(false)">
     <div class="bg-white dark:bg-[#1C1C1E] dark:text-white rounded-[24px] sm:rounded-[28px] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.3)] ring-1 ring-black/[0.06] dark:ring-white/10 w-full max-w-md overflow-hidden flex flex-col transform transition-all modal-animate">
@@ -2214,6 +2232,9 @@
                     <span>🧠 Brein</span>
                     <span id="adminTabBreinBadge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-bold">0</span>
                 </button>
+                <button type="button" id="adminTabBtn_tools" onclick="window.AuthAdmin?.wisselAdminTab('tools')" class="flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold text-gray-600 dark:text-gray-300 hover:text-[#1D1D1F] transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap">
+                    <span>🛠️ Tools</span>
+                </button>
             </div>
         </div>
 
@@ -2244,6 +2265,10 @@
 
             <div id="adminTabPanel_brein" class="hidden">
                 <div id="adminBreinInhoud"></div>
+            </div>
+
+            <div id="adminTabPanel_tools" class="hidden">
+                <div id="adminToolsInhoud"></div>
             </div>
         </div>
     </div>
@@ -4202,6 +4227,9 @@
         authKlaar.then(() => {
             if (window.LeerBrein && typeof window.LeerBrein.init === 'function') {
                 window.LeerBrein.init(db);
+            }
+            if (window.AdminTools && typeof window.AdminTools.init === 'function') {
+                window.AdminTools.init(db);
             }
         });
     }
@@ -7455,6 +7483,17 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         overlay.innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#1e293b;color:#f8fafc;font-weight:600;font-family:Inter,sans-serif">Liturgie laden…</div>';
         try {
             await authKlaar;
+            // Tel 1x per browsersessie een anonieme meelees-scan voor het Beheerder-dashboard
+            try {
+                const scanKey = 'kerkapp_meelees_geteld_' + id;
+                if (!sessionStorage.getItem(scanKey)) {
+                    sessionStorage.setItem(scanKey, '1');
+                    db.collection("meelees").doc(id).set({
+                        bezoekers: firebase.firestore.FieldValue.increment(1),
+                        laatstGeopendOp: Date.now()
+                    }, { merge: true }).catch(() => {});
+                }
+            } catch (e) {}
             let laatsteInhoudFingerprint = null;
 
             // Realtime listener via onSnapshot: wijzigingen in de liturgie komen live binnen zonder herladen!
@@ -15689,10 +15728,23 @@ Antwoord UITSLUITEND in valide JSON:
         return formatteerLokaleDatum(d);
     };
 
-    // Haal actieve week-tikkie op uit localStorage of cloud cache (multi-kerk vriendelijk)
-    window.getActieveWeekTikkie = function() {
+    // Haal actieve week-tikkie op: checkt eerst geplande datum-Tikkie (Tikkie-planner), daarna lokale/cloud week-Tikkie
+    window.getActieveWeekTikkie = function(optioneleDatumStr) {
         try {
             const slug = (typeof window.getActieveGemeenteSlug === 'function') ? window.getActieveGemeenteSlug() : 'bethel';
+            // 0. Check eerst Tikkie-planner voor de ingevulde dienstdatum (of vandaag)
+            if (window.AdminTools && typeof window.AdminTools.getGeplandeTikkieVoorDatum === 'function') {
+                const datumBron = (typeof optioneleDatumStr === 'string' && optioneleDatumStr.trim())
+                    ? optioneleDatumStr.trim()
+                    : ((document.getElementById('datumInput')?.value || '').trim() || localStorage.getItem('opgeslagenDienstDatum') || '');
+                const gepland = window.AdminTools.getGeplandeTikkieVoorDatum(slug, datumBron);
+                if (gepland && gepland.url) {
+                    if (typeof maakTikkieQRDataURL === 'function') {
+                        gepland.qrData = maakTikkieQRDataURL(gepland.url, gepland.omschrijving);
+                    }
+                    return gepland;
+                }
+            }
             // 1. Lokale cache per gemeente (met fallback naar algemene sleutel bij bethel)
             const lclSlug = localStorage.getItem(`weekTikkieData_${slug}`);
             const lcl = lclSlug || (slug === 'bethel' ? localStorage.getItem('weekTikkieData') : null);

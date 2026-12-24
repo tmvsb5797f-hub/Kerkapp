@@ -824,5 +824,50 @@ test('PowerPoint OOXML-veiligheid: geen slide.background = { data } corruptie (h
     assert.ok(html.includes('id="kerstQrTipModal"') && html.includes('new Date(2026, 11, 27, 0, 0, 0, 0)'), 'Tijdelijke Kerst QR-tip pop-up met automatische verloopdatum (27 dec 2026) ontbreekt');
 });
 
+test('Beheerder-dashboard uitbreidingen (js/admin-tools.js): mededeling, statuscheck, meelezers, bibliotheek/top 10, Tikkie-planner en back-up', () => {
+    const tools = require(path.join(ROOT, 'js', 'admin-tools.js'));
+    const seizoen = require(path.join(ROOT, 'js', 'seizoen-thema.js'));
+    global.SeizoenThema = seizoen;
+    const toolsSrc = fs.readFileSync(path.join(ROOT, 'js', 'admin-tools.js'), 'utf8');
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const sw = fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8');
+
+    assert.strictEqual(/\.doc\(\s*['"]__[^'"]+__['"]\s*\)/.test(toolsSrc), false, 'admin-tools.js mag geen gereserveerde __...__ Firestore doc-IDs gebruiken');
+    assert.ok(html.includes('<script src="js/admin-tools.js"></script>') && html.includes('id="adminTabBtn_tools"') && html.includes('id="teamMededelingModal"'), 'Tools-tabblad en mededeling-modal ontbreken in index.html');
+    assert.ok(sw.includes('./js/admin-tools.js'), 'admin-tools.js moet in service-worker APP_SHELL staan');
+
+    // 1. Mededeling verloopdatum check
+    assert.strictEqual(tools.isMededelingActief({ id: 'm1', titel: 'Test', bericht: 'Hallo', totDatumIso: '2026-12-26' }, '2026-12-25'), true);
+    assert.strictEqual(tools.isMededelingActief({ id: 'm1', titel: 'Test', bericht: 'Hallo', totDatumIso: '2026-12-26' }, '2026-12-27'), false);
+
+    // 2. Tikkie-planner per datum (bijv. 1e & 2e Kerstdag apart ingepland)
+    tools.getState().geplandeTikkies = {
+        bethel: [
+            { id: 't1', datumIso: '2026-12-25', url: 'https://tikkie.me/pay/kerst1', omschrijving: 'Eerste Kerstdag' },
+            { id: 't2', datumIso: '2026-12-26', url: 'https://tikkie.me/pay/kerst2', omschrijving: 'Tweede Kerstdag' }
+        ]
+    };
+    const tk1 = tools.getGeplandeTikkieVoorDatum('bethel', 'Vrijdag 25-12-2026');
+    const tk2 = tools.getGeplandeTikkieVoorDatum('bethel', 'Zaterdag 26-12-2026');
+    assert.strictEqual(tk1 && tk1.url, 'https://tikkie.me/pay/kerst1');
+    assert.strictEqual(tk2 && tk2.url, 'https://tikkie.me/pay/kerst2');
+
+    // 3. Bibliotheek-stats & Top gezongen liederen
+    const bStats = tools.berekenBibliotheekStats({
+        'Psalm 23': '1.', 'Weerklank Lied 129': '1.', 'DNP Psalm 45': '1.', '__week_tikkie__': '{}'
+    });
+    assert.strictEqual(bStats.totaal, 3);
+    assert.strictEqual(bStats.bundels['Psalmen (OB)'], 1);
+    assert.strictEqual(bStats.bundels['Weerklank'], 1);
+    assert.strictEqual(bStats.bundels['DNP Psalmen'], 1);
+
+    const top = tools.berekenTopLiederen([
+        { items: [{ type: 'Zang', titel: 'Psalm 116 : 1' }, { type: 'Zang', titel: 'Weerklank Lied 129' }] },
+        { items: [{ type: 'Zang', titel: 'Psalm 116 vers 1, 2' }] }
+    ]);
+    assert.strictEqual(top[0].titel, 'Psalm 116');
+    assert.strictEqual(top[0].aantal, 2);
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

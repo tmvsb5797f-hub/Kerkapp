@@ -1,7 +1,7 @@
 // Service worker voor Liturgie Assistent Pro.
 // Doel: de app laadt en werkt ook op wankele kerk-wifi. HTML is network-first
 // (zodat updates direct binnenkomen), statische bestanden zijn cache-first.
-const CACHE = 'liturgie-v114';
+const CACHE = 'liturgie-v115';
 const APP_SHELL = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ const APP_SHELL = [
   './js/auth-admin.js',
   './js/leer-brein.js',
   './js/seizoen-thema.js',
+  './js/admin-tools.js',
   './js/preflight-check.js',
   './js/obs-regie.js',
   './js/video-uitleg.js',
