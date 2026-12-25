@@ -749,7 +749,7 @@ test('Zelflerend Brein (js/leer-brein.js): leerregels, 👍/👎 feedback, Stap-
     assert.ok(html.includes('id="adminTabBreinBadge"'), 'Brein-tabblad badge ontbreekt');
     assert.ok(breinJs.includes('📋 Geplakt:') && breinJs.includes('v.origineel'), 'Voorstel-kaartje in Brein moet de origineel geplakte regel tonen');
     assert.ok(html.includes('NOOIT "Weerklank Psalm <nr>"') && html.includes('gebruik dan ALTIJD "DNP Psalm <nr>"'), 'Gemini-prompt moet expliciet Weerklank Lied vs Psalm en DNP vs OB scheiden');
-    assert.ok(html.includes("if (/\\bDNP\\b/i.test(origZang) && /^Psalm\\s+\\d/i.test(titel)"), 'Post-AI DNP-guard voor Psalm ... DNP achteraan ontbreekt');
+    assert.ok(html.includes('if (origIsDnp && !origIsOb && /^Psalm\\s+\\d/i.test(titel)'), 'Post-AI DNP-guard voor Psalm ... DNP/(N) achteraan ontbreekt');
     assert.strictEqual(liederenEngine.expandeerLiedAfkorting('Weerklank Lw 131'), 'Weerklank Lied 131');
     assert.strictEqual(liederenEngine.expandeerLiedAfkorting('Weerklank Pw 75'), 'Weerklank Psalm 75');
 });
@@ -872,6 +872,56 @@ test('Beheerder-dashboard uitbreidingen (js/admin-tools.js): mededeling, statusc
     assert.ok(html.includes('oninput="window.AuthAdmin?.filterAdminLogboekLijst()"'), 'Logboek zoekveld moet direct lokaal filteren zonder Firestore-spam');
     assert.ok(toolsSrc.includes('const [bijbelCheck, aiCheck, dienstCheck] = await Promise.all(['), 'Statuscheck moet netwerkchecks parallel uitvoeren');
     assert.strictEqual(html.includes('window.openVideoUitlegModal(false)'), false, 'Uitlegvideo mag niet automatisch bij opstarten openen');
+});
+
+test('Praktijk-liturgie: punt-verzen (1.2. / 2.4.), (O)/(N), WK + geheel, Inzameling van gaven, Verkondiging-filter en open zangregel', () => {
+    const tekst = `Welkom
+Zingen:              lied door jongeren opgegeven
+Stil gebed
+Votum en groet
+Zingen:              Psalm 92: 1.2. (O) – Laat ons de rustdag / ’t Voegt ons
+Verootmoediging
+Zingen:              Psalm 32: 1. (O) – Welzalig hij
+Gods wil voor ons leven
+Zingen:              Psalm 32: 6. (O) – Rechtvaardig
+Kinderen naar “het Kinderboek”
+
+Gebed om de Heilige Geest
+Lezing:               Lucas 2:8-20
+Zingen:              WK 125 – Ik mag hier aan uw kribbe staan, geheel
+Verkondiging over Lucas 2:17,
+thema: “Van de stal naar de straat”
+Zingen:              Psalm 145: 2.4. (N) – Ik zal getuigen / Zij roemen
+
+Gebeden
+Inzameling van gaven
+Zingen:              WK 117 – Eer zij God in onze dagen, geheel
+Zegen`;
+    const bijbelRefMod = require(path.join(ROOT, 'js', 'bijbel-ref.js'));
+    const items = liturgieImport.parseLiturgieLokaal(tekst, {
+        expandeerLiedAfkorting: liederenEngine.expandeerLiedAfkorting,
+        extractVersNummers: liederenEngine.extractVersNummersUitTitel,
+        parseBijbelReferentie: bijbelRefMod.parseBijbelReferentie
+    });
+    assert.strictEqual(items.length, 9, `Verwachtte 9 items, kreeg ${items.length}: ${JSON.stringify(items)}`);
+    assert.strictEqual(items[0].type, 'Zang');
+    assert.strictEqual(items[0].titel, 'Lied door jongeren opgegeven');
+    assert.strictEqual(items[1].titel, 'Psalm 92');
+    assert.deepStrictEqual(items[1].verzen, [1, 2]);
+    assert.strictEqual(items[2].titel, 'Psalm 32');
+    assert.deepStrictEqual(items[2].verzen, [1]);
+    assert.strictEqual(items[3].titel, 'Psalm 32');
+    assert.deepStrictEqual(items[3].verzen, [6]);
+    assert.strictEqual(items[4].type, 'Schriftlezing');
+    assert.strictEqual(items[4].titel, 'Lukas 2:8-20 (HSV)');
+    assert.strictEqual(items[5].titel, 'Weerklank 125');
+    assert.deepStrictEqual(items[5].verzen, []);
+    assert.strictEqual(items[6].titel, 'DNP Psalm 145');
+    assert.deepStrictEqual(items[6].verzen, [2, 4]);
+    assert.strictEqual(items[7].type, 'QR');
+    assert.strictEqual(items[7].titel, 'Collecte');
+    assert.strictEqual(items[8].titel, 'Weerklank 117');
+    assert.deepStrictEqual(items[8].verzen, []);
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);

@@ -161,7 +161,7 @@
             if (!schoon) continue;
 
             // 0. Herken expliciet collecte-moment (automatische Collecte QR-dia op de juiste plek!)
-            const collecteMatch = schoon.length <= 85 && schoon.match(/^(?:(?:1e|2e|3e)?\s*collecte(?:n|moment)?|inzameling\s+(?:der|van\s+de)\s+gaven|dankoffer)(?:\s*[:\-–—|]\s*(.+)|\s+voor\s+(.+))?$/i);
+            const collecteMatch = schoon.length <= 85 && schoon.match(/^(?:(?:1e|2e|3e)?\s*collecte(?:n|moment)?|inzameling\s+(?:der|van(?:\s+de)?)\s+gaven|dankoffer)(?:\s*[:\-–—|]\s*(.+)|\s+voor\s+(.+))?$/i);
             if (collecteMatch) {
                 const doel = (collecteMatch[1] || collecteMatch[2] || '').trim();
                 resultaten.push({
@@ -174,6 +174,11 @@
                 continue;
             }
 
+            // 0b. Negeer verkondiging/preek/thema-regels (zodat "Verkondiging over Lucas 2:17" geen extra Schriftlezing wordt)
+            if (/^(?:verkondiging|preek(?:tekst)?|overdenking|meditatie|thema)\b/i.test(schoon)) {
+                continue;
+            }
+
             // 1. Check eerst of het een lied is (tenzij expliciet gemarkeerd als Schriftlezing/Bijbellezing)
             const isExplicieteLezing = /^(?:(?:\d+e\s+)?(?:schrift)?lezing|bijbellezing|bijbeltekst)\b/i.test(schoon);
             const liedMatch = !isExplicieteLezing && schoon.match(/\b(DNP\s*(?:Psalm|Ps\.?)\s*\d+[a-z]?|Psalm(?:en)?\s*\d+[a-z]?|Ps\.?\s*\d+[a-z]?|Weerklank(?:\s+(?:Lied|Psalm))?\s*\d+[a-z]?|WK\s*\d+[a-z]?|LW\s*\d+[a-z]?|PW\s*\d+[a-z]?|WL\s*\d+[a-z]?|Op\s+Toonhoogte\s*\d+[a-z]?|OTH\s*\d+[a-z]?|Opwekking(?:\s+Lied)?\s*\d+[a-z]?|Opw\.?\s*\d+[a-z]?|Liedboek\s*\d+[a-z]?|LB\s*\d+[a-z]?|Lied\s*\d+[a-z]?|Gezang\s*\d+[a-z]?|Gez\.?\s*\d+[a-z]?|GK\s*\d+[a-z]?|ELB?\s*\d+[a-z]?|Joh\.?\s*de\s*Heer\s*\d+[a-z]?|JdH\s*\d+[a-z]?|Hemelhoog\s*\d+[a-z]?|HH\s*\d+[a-z]?|Sela\s+[^\d,;]+)\b/i);
@@ -183,13 +188,26 @@
                     basis = expandeer(basis);
                 }
                 const rest = schoon.slice(liedMatch.index + liedMatch[0].length);
-                // Herken DNP ook als het achter de versnummers staat (bijv. "Psalm 45: 1 en 4 DNP")
-                if (/^Psalm\s+\d/i.test(basis) && !/^DNP\b/i.test(basis) && /\bDNP\b/i.test(rest)) {
+                // Herken DNP / Nieuwe Berijming ook als het achter de versnummers staat (bijv. "Psalm 45: 1 en 4 DNP" of "Psalm 145: 2.4. (N)")
+                const isNieuwDnp = /\bDNP\b|\(\s*(?:N|NB|DNP)\s*\)|\bNB\b/i.test(rest);
+                const isOudOb = /\bOB\b|\(\s*(?:O|OB|1773)\s*\)/i.test(rest);
+                if (/^Psalm\s+\d/i.test(basis) && !/^DNP\b/i.test(basis) && isNieuwDnp && !isOudOb) {
                     basis = 'DNP ' + basis;
                 }
                 const verzen = extractVerzen ? extractVerzen(rest || schoon) : [];
                 resultaten.push({ type: 'Zang', titel: basis, origineel: schoon, verzen });
                 continue;
+            }
+
+            // 1b. Open zang-placeholder zonder bundelnummer (bijv. "Zingen: lied door jongeren opgegeven") zodat niets vergeten wordt
+            const openZangMatch = !isExplicieteLezing && schoon.match(/^(?:zingen|aanvangslied|slotlied|intredelied|voorzang|zang)\s*[:\-–—]\s*(.+)$/i);
+            if (openZangMatch) {
+                const omschrijving = openZangMatch[1].trim();
+                if (omschrijving.length >= 3 && omschrijving.length <= 90) {
+                    const titelNetjes = omschrijving.charAt(0).toUpperCase() + omschrijving.slice(1);
+                    resultaten.push({ type: 'Zang', titel: titelNetjes, origineel: schoon, verzen: [] });
+                    continue;
+                }
             }
 
             // 2. Gebruik centrale BijbelRef-parser (indien beschikbaar) voor alle spellingvarianten, t/m, komma-notatie, enz.

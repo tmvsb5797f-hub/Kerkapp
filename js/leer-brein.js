@@ -141,8 +141,8 @@
         const lowerTitel = cleanTitel.toLowerCase();
         const origStr = String(origineel || '');
         const lowerOrig = origStr.toLowerCase();
-        const explicietOB = /\bOB\b/i.test(origStr);
-        const explicietDNP = /\bDNP\b/i.test(origStr);
+        const explicietOB = /\bOB\b|\(\s*(?:O|OB|1773)\s*\)/i.test(origStr);
+        const explicietDNP = /\bDNP\b|\(\s*(?:N|NB|DNP)\s*\)|\bNB\b/i.test(origStr);
 
         for (let i = 0; i < _data.regels.length; i++) {
             const r = _data.regels[i];

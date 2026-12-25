@@ -54,34 +54,43 @@
     }
 
     /**
-     * Extraheert gevraagde versnummers uit een liedtitel (bijv. "Psalm 84: 1, 3-5 en 7" -> [1, 3, 4, 5, 7]).
+     * Extraheert gevraagde versnummers uit een liedtitel.
+     * Ondersteunt o.a.:
+     * - "Psalm 84: 1, 3-5 en 7" -> [1, 3, 4, 5, 7]
+     * - "Psalm 92: 1.2. (O) – Laat ons de rustdag / ’t Voegt ons" -> [1, 2]
+     * - "Psalm 145: 2.4. (N) – Ik zal getuigen / Zij roemen" -> [2, 4]
+     * - "WK 125 – Ik mag hier aan uw kribbe staan, geheel" -> []
      */
     function extractVersNummersUitTitel(titel) {
         if (!titel || typeof titel !== 'string') return [];
-        // Strip eerste regel tussen haakjes (bijv. "(God, laat de koning...)") én berijming achteraan ("OB", "DNP")
+        // Strip incipit/ondertitel achter streepje ("– Laat ons...", " - Welzalig hij") zonder versbereiken ("1 - 3") te raken
+        // én strip berijming/haakjes ("(O)", "(N)", "OB", "DNP") en ", geheel"
         const t = titel
+            .replace(/\s+[–—-]\s+(?!\d+(?:\s*$|[\s.,)]|\s*(?:en|&)\b)).*$/i, '')
+            .replace(/,?\s*\b(?:geheel|alle\s+verzen|allen)\b\.?\s*$/i, '')
             .replace(/\s*\([^)]*[A-Za-z][^)]*\)\s*$/g, '')
             .replace(/\s+(?:OB|DNP|NB|1773|LvdK|WK|LB)\b\.?\s*$/i, '')
             .replace(/\s*\([^)]*[A-Za-z][^)]*\)\s*$/g, '')
             .trim();
         let deel = '';
-        const m1 = t.match(/(?:vers(?:en)?|vs\.?|couplet(?:ten)?)\s+([\d,\s\-–—en&t/moot]+)$/i);
+        const m1 = t.match(/(?:vers(?:en)?|vs\.?|couplet(?:ten)?)\s+([\d,.\s\-–—en&t/moot]+)$/i);
         if (m1) {
             deel = m1[1];
         } else {
-            const m2 = t.match(/:\s*([\d,\s\-–—en&t/moot]+)$/i);
+            const m2 = t.match(/:\s*([\d,.\s\-–—en&t/moot]+)$/i);
             if (m2) deel = m2[1];
             else {
-                const m3 = t.match(/\(([\d,\s\-–—en&t/moot]+)\)$/i);
+                const m3 = t.match(/\(([\d,.\s\-–—en&t/moot]+)\)$/);
                 if (m3) deel = m3[1];
             }
         }
         if (!deel) return [];
         const schoon = deel
             .replace(/\s*(?:t\/m|tot\s+en\s+met|tot)\s*/gi, '-')
+            .replace(/(\d+)\s*[\-–—]\s*(\d+)/g, '$1-$2')
             .replace(/\ben\b|&/gi, ',');
         const nummers = [];
-        schoon.split(',').forEach(part => {
+        schoon.split(/[,.]+/).forEach(part => {
             const p = part.trim();
             if (!p) return;
             const range = p.match(/^(\d+)\s*[\-–—]\s*(\d+)$/);
@@ -93,7 +102,7 @@
                         if (!nummers.includes(n)) nummers.push(n);
                     }
                 }
-            } else {
+            } else if (/^\d+$/.test(p)) {
                 const n = parseInt(p, 10);
                 if (!isNaN(n) && n > 0 && n < 200 && !nummers.includes(n)) {
                     nummers.push(n);
