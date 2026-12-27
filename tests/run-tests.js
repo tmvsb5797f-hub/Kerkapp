@@ -536,8 +536,8 @@ test('Mobiele meelees-weergave bevat druppel-pil (A-/A+ tot 200%), donkere modus
 test('Dia-splitsing, tekstvak-grenzen en fit-indicator voorkomen overvolle dia\'s en titel-overlap', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     assert.ok(html.includes('item.type === "Zang" && coupletRegels.length > 6'), 'Lange zang-coupletten (>6 regels) moeten in auto-modus altijd evenwichtig gesplitst worden');
-    assert.ok(html.includes('const MIN_TY = 0.78;'), 'getVeiligTekstVak moet tekstvak altijd onder de dia-titel houden');
-    assert.ok(html.includes('const MIN_TOP_PCT = (0.78 / SLIDE_H) * 100;'), 'Slepen/vergroten moet bovenkant onder de dia-titel begrenzen');
+    assert.ok(html.includes('const MIN_TY = 0.92;'), 'getVeiligTekstVak moet tekstvak altijd onder de dia-titel houden');
+    assert.ok(html.includes('const MIN_TOP_PCT = (0.92 / SLIDE_H) * 100;'), 'Slepen/vergroten moet bovenkant onder de dia-titel begrenzen');
     assert.ok(html.includes('box.scrollHeight > box.clientHeight + 3'), 'Fit-indicator moet echte DOM-overflow detecteren');
     assert.ok(html.includes('const effectieveW = Math.max(2.0, w - 0.22);'), 'pptMeetHoogte moet rekening houden met interne tekstvak-marges');
 });
@@ -922,6 +922,15 @@ Zegen`;
     assert.strictEqual(items[7].titel, 'Collecte');
     assert.strictEqual(items[8].titel, 'Weerklank 117');
     assert.deepStrictEqual(items[8].verzen, []);
+});
+
+test('OBS-livestream PowerPoint-verbeteringen: OBS-veilige QR (#0F2942), bredere/hogere welkomstdia, helderdere kopjes (TITEL_Y=0.48) en liedregel-weeswoordpreventie', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes("ctx.fillStyle = '#0F2942'"), 'Meelees-QR moet OBS-veilig donkerblauw (#0F2942 i.p.v. #000000) gebruiken tegen Luma-Key wegfilteren');
+    assert.ok(html.includes('TITEL_Y = 0.48') && html.includes('color: "E5E5E5", fontSize: 20, bold: true'), 'Kopjes op Zang/Schriftlezing moeten vrij van Kerkdienstgemist-logo (0.48") en 20pt #E5E5E5 zijn');
+    assert.ok(html.includes('voorkomLiedRegelWrap: true'), 'Zang-dia fitter moet losse omgebroken weeswoorden met 1-3pt micro-fit voorkomen');
+    assert.ok(html.includes('const breedteFs = maxRegelLen > 0') && html.includes('const midTextW = 2.68'), 'Welkomstdia zanglijst moet automatisch op regelbreedte fitten om losse afgebroken verscijfers te voorkomen');
+    assert.ok(html.includes('const diaTitel = "Collecte";'), 'Collecte-titel linksboven voor de beameraar moet behouden blijven');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
