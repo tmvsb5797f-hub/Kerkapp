@@ -14,10 +14,13 @@
     let _unsub = null;
     let _state = {
         mededeling: null,       // { id, titel, bericht, totDatumIso, door, op }
-        geplandeTikkies: {}     // { [gemeenteSlug]: [{ id, datumIso, url, omschrijving, door, op }] }
+        geplandeTikkies: {},    // { [gemeenteSlug]: [{ id, datumIso, url, omschrijving, door, op }] }
+        goedgekeurdeLiederen: [] // Lijst van liedtitels (lowercase) die door beheer als echt/geverifieerd zijn gemarkeerd
     };
     let _statusResultaten = null;
     let _statusCheckBezig = false;
+    let _aiScanResultaten = null;
+    let _aiScanAlleenHoog = false;
 
     function isTypendInToolsPanel() {
         if (typeof document === 'undefined') return false;
@@ -69,7 +72,8 @@
             if (p && typeof p === 'object') {
                 _state = {
                     mededeling: p.mededeling || null,
-                    geplandeTikkies: (p.geplandeTikkies && typeof p.geplandeTikkies === 'object') ? p.geplandeTikkies : {}
+                    geplandeTikkies: (p.geplandeTikkies && typeof p.geplandeTikkies === 'object') ? p.geplandeTikkies : {},
+                    goedgekeurdeLiederen: Array.isArray(p.goedgekeurdeLiederen) ? p.goedgekeurdeLiederen : []
                 };
             }
         } catch (e) {}
@@ -90,6 +94,7 @@
                 bron: 'systeem_tools',
                 mededeling: _state.mededeling || null,
                 geplandeTikkies: _state.geplandeTikkies || {},
+                goedgekeurdeLiederen: Array.isArray(_state.goedgekeurdeLiederen) ? _state.goedgekeurdeLiederen : [],
                 bijgewerktOp: Date.now()
             }, { merge: true });
         } catch (e) {
@@ -111,7 +116,8 @@
                 const d = snap.data() || {};
                 _state = {
                     mededeling: d.mededeling || null,
-                    geplandeTikkies: (d.geplandeTikkies && typeof d.geplandeTikkies === 'object') ? d.geplandeTikkies : {}
+                    geplandeTikkies: (d.geplandeTikkies && typeof d.geplandeTikkies === 'object') ? d.geplandeTikkies : {},
+                    goedgekeurdeLiederen: Array.isArray(d.goedgekeurdeLiederen) ? d.goedgekeurdeLiederen : []
                 };
                 bewaarInCache();
                 const panel = document.getElementById('adminTabPanel_tools');
@@ -605,6 +611,307 @@
     }
 
     // =====================================================================
+    // 7. BIBLIOTHEEK AI- & KWALITEITSSCANNER (ALLEEN IN 👑 BEHEER -> 🛠️ TOOLS)
+    // =====================================================================
+    function bouwBronZoekUrl(titel) {
+        const t = String(titel || '').trim();
+        const num = (t.match(/\b(\d+)\b/) || [])[1] || '';
+        if (/\bdnp\b/i.test(t)) {
+            return num ? `https://www.denieuwepsalmberijming.nl/de-psalmen/psalm-${num}` : 'https://www.denieuwepsalmberijming.nl/berijmingen';
+        }
+        if (/op\s+toonhoogte|\both\b/i.test(t)) {
+            return `https://www.liedbundelsonline.nl/nl/lied-zoeken?bundles%5B0%5D=OTH${num ? '&query=' + encodeURIComponent(num) : ''}`;
+        }
+        if (/weerklank|\blw\b|\bpw\b|\bwk\b/i.test(t)) {
+            return `https://www.liedbundelsonline.nl/nl/lied-zoeken?bundles%5B0%5D=WK${num ? '&query=' + encodeURIComponent(num) : ''}`;
+        }
+        return `https://www.liedbundelsonline.nl/nl/lied-zoeken?query=${encodeURIComponent(num || t)}`;
+    }
+
+    function scanBibliotheekOpAiLiederen(dbObj, goedgekeurdOverride) {
+        const bron = dbObj || global.liederenDatabase || {};
+        const goedgekeurdSet = new Set(
+            (Array.isArray(goedgekeurdOverride) ? goedgekeurdOverride : (_state.goedgekeurdeLiederen || []))
+                .map(s => String(s || '').trim().toLowerCase())
+                .filter(Boolean)
+        );
+
+        const aiUitlegRe = /\b(hier is de tekst|hieronder vind je|ik kan de volledige|helaas kan ik|als ai\b|auteursrecht|copyright|gebaseerd op mijn|volgens mijn kennis|let op:\s*deze tekst|sorry,\s*ik kan)\b/i;
+        const markdownRe = /\*\*[^*\n]+\*\*|^#{1,3}\s+\S|^---{2,}$/m;
+        const engelsLabelRe = /\[(?:verse|chorus|bridge|outro|intro|pre-chorus)[^\]]*\]|^\s*(?:verse|chorus|bridge|pre-chorus)\s*\d*\s*:/im;
+        const aiKopjeRe = /\[(?:refrein|couplet\s*\d*|vers\s*\d*)\]|\(herhaal[^)]*\)|^\s*(?:couplet|strofe)\s+\d+\s*:/im;
+        const htmlRommelRe = /&(?:nbsp|amp|quot|lt|gt);|&#\d+;|<br\s*\/?>|<\/?p>|\uFFFD/i;
+        const aiClicheLijst = [
+            /licht in de duisternis/i,
+            /schijnt in de nacht/i,
+            /eeuwige liefde en genade/i,
+            /hand in hand gaan wij/i,
+            /hart vol van lof/i,
+            /leid ons op uw pad/i,
+            /samen zingen wij uw lof/i,
+            /in uw armen zijn wij veilig/i,
+            /een baken van licht/i,
+            /onvoorwaardelijke liefde/i
+        ];
+
+        const sleutels = Object.keys(bron).filter(k => !k.startsWith('__') && !k.startsWith('_'));
+        const bevindingen = [];
+
+        sleutels.forEach(titel => {
+            if (goedgekeurdSet.has(titel.toLowerCase())) return;
+            const tekst = typeof bron[titel] === 'string' ? bron[titel].trim() : '';
+            if (!tekst) return;
+
+            let score = 0;
+            const redenen = [];
+
+            if (aiUitlegRe.test(tekst)) {
+                score += 65;
+                redenen.push('AI-uitleg/disclaimer');
+            }
+            if (markdownRe.test(tekst)) {
+                score += 50;
+                redenen.push('Markdown (** / ##)');
+            }
+            if (engelsLabelRe.test(tekst)) {
+                score += 50;
+                redenen.push('Engels AI-label ([Verse]/[Chorus])');
+            }
+            if (htmlRommelRe.test(tekst)) {
+                score += 35;
+                redenen.push('HTML-code of kapotte tekens');
+            }
+            if (aiKopjeRe.test(tekst)) {
+                score += 25;
+                redenen.push('Afwijkend kopje ([Refrein]/Couplet:)');
+            }
+            if (/\bhallelujah\b/i.test(tekst)) {
+                score += 30;
+                redenen.push('Engelse spelling "Hallelujah"');
+            }
+
+            const clicheHits = aiClicheLijst.filter(re => re.test(tekst)).length;
+            if (clicheHits >= 2) {
+                score += 45;
+                redenen.push(`${clicheHits}× AI-clichézin`);
+            } else if (clicheHits === 1) {
+                score += 20;
+                redenen.push('Mogelijke AI-clichézin');
+            }
+
+            const nietLegeRegels = tekst.split(/\r?\n/).map(r => r.trim()).filter(Boolean);
+            const blokken = tekst.split(/\r?\n[ \t]*\r?\n/).map(b => b.trim()).filter(Boolean);
+
+            if (tekst.length < 40 || nietLegeRegels.length <= 2) {
+                score += 30;
+                redenen.push('Zeer kort / mogelijk afgekapt');
+            }
+
+            // Detecteer exact herhaalde identieke coupletblokken (3x of vaker)
+            if (blokken.length >= 3) {
+                const teller = {};
+                blokken.forEach(b => {
+                    const norm = b.toLowerCase().replace(/\s+/g, ' ');
+                    if (norm.length > 30) teller[norm] = (teller[norm] || 0) + 1;
+                });
+                const maxHerhaling = Math.max(0, ...Object.values(teller));
+                if (maxHerhaling >= 3) {
+                    score += 30;
+                    redenen.push(`${maxHerhaling}× identiek blok herhaald`);
+                }
+            }
+
+            if (score >= 25) {
+                const snippet = nietLegeRegels.slice(0, 3).join(' / ').slice(0, 150);
+                bevindingen.push({
+                    titel,
+                    score,
+                    ernst: score >= 45 ? 'hoog' : 'middel',
+                    redenen,
+                    snippet,
+                    volledigeTekst: tekst,
+                    coupletAantal: blokken.length
+                });
+            }
+        });
+
+        bevindingen.sort((a, b) => (b.score - a.score) || a.titel.localeCompare(b.titel, 'nl'));
+        return {
+            totaalGescand: sleutels.length,
+            totaalGoedgekeurd: goedgekeurdSet.size,
+            bevindingen
+        };
+    }
+
+    function startAiBibliotheekScan() {
+        _aiScanResultaten = scanBibliotheekOpAiLiederen();
+        tekenAiScannerUI();
+    }
+
+    function zetAiScanFilter(alleenHoog) {
+        _aiScanAlleenHoog = Boolean(alleenHoog);
+        tekenAiScannerUI();
+    }
+
+    function toggleAiScanTekst(idx) {
+        const el = document.getElementById('aiScanPreview_' + idx);
+        if (el) el.classList.toggle('hidden');
+    }
+
+    function toggleAiScanVervangBox(idx) {
+        const el = document.getElementById('aiScanVervangBox_' + idx);
+        if (!el) return;
+        el.classList.toggle('hidden');
+        if (!el.classList.contains('hidden')) {
+            document.getElementById('aiScanVervangTa_' + idx)?.focus();
+        }
+    }
+
+    async function markeerLiedAlsGeverifieerd(titel) {
+        if (!isAdmin() || !titel) return;
+        const clean = String(titel).trim().toLowerCase();
+        if (!Array.isArray(_state.goedgekeurdeLiederen)) _state.goedgekeurdeLiederen = [];
+        if (!_state.goedgekeurdeLiederen.includes(clean)) {
+            _state.goedgekeurdeLiederen.push(clean);
+            await slaOpInFirestore();
+        }
+        _aiScanResultaten = scanBibliotheekOpAiLiederen();
+        tekenAiScannerUI();
+        if (typeof global.toonToast === 'function') {
+            global.toonToast(`✓ "${titel}" als geverifieerd gemarkeerd.`, 'success');
+        }
+    }
+
+    async function slaVervangenLiedUitScannerOp(idx) {
+        if (!isAdmin() || !_aiScanResultaten) return;
+        const zichtbaar = _aiScanAlleenHoog
+            ? _aiScanResultaten.bevindingen.filter(b => b.ernst === 'hoog')
+            : _aiScanResultaten.bevindingen;
+        const item = zichtbaar[idx];
+        const ta = document.getElementById('aiScanVervangTa_' + idx);
+        if (!item || !ta) return;
+        const raw = (ta.value || '').trim();
+        if (!raw) {
+            if (typeof global.toonToast === 'function') global.toonToast('Plak eerst de juiste liedtekst.', 'warning');
+            return;
+        }
+        if (typeof global.controleerLiedNummerMismatch === 'function') {
+            const check = global.controleerLiedNummerMismatch(raw, item.titel);
+            if (check.status === 'mismatch') {
+                if (typeof global.toonToast === 'function') {
+                    global.toonToast(`🚨 Let op: deze tekst lijkt van lied ${check.primairGevondenNr}, niet van "${item.titel}"!`, 'error');
+                }
+                return;
+            }
+        }
+        if (typeof global.slaLiedOpInCloud === 'function') {
+            await global.slaLiedOpInCloud(item.titel, raw, true);
+        }
+        await markeerLiedAlsGeverifieerd(item.titel);
+        if (typeof global.bouwZoekLijst === 'function') global.bouwZoekLijst();
+        if (typeof global.toonToast === 'function') {
+            global.toonToast(`✅ "${item.titel}" vervangen in de cloud-bibliotheek!`, 'success');
+        }
+    }
+
+    async function verwijderVerdachtLiedUitScanner(titel) {
+        if (!isAdmin() || !titel) return;
+        if (typeof global.vraagBevestiging === 'function') {
+            const ok = await global.vraagBevestiging({
+                icoon: '🗑️',
+                titel: `"${titel}" definitief verwijderen?`,
+                tekst: 'Dit lied wordt verwijderd uit de centrale cloud-bibliotheek (D1). Bij een volgende dienst vraagt de app dan automatisch om de echte tekst.',
+                okTekst: 'Verwijderen',
+                destructief: true
+            });
+            if (!ok) return;
+        }
+        if (typeof global.verwijderLiedUitCloud === 'function') {
+            await global.verwijderLiedUitCloud(titel);
+        }
+        _aiScanResultaten = scanBibliotheekOpAiLiederen();
+        tekenAiScannerUI();
+        if (typeof global.toonToast === 'function') {
+            global.toonToast(`🗑️ "${titel}" verwijderd uit de cloud-bibliotheek.`, 'info');
+        }
+    }
+
+    function tekenAiScannerUI() {
+        const box = document.getElementById('adminAiScannerBox');
+        if (!box) return;
+        if (!_aiScanResultaten) {
+            box.innerHTML = `<div class="text-[11px] text-gray-500 dark:text-gray-400">Klik op <strong>Scan bibliotheek</strong> om alle liederen in de cloud te controleren op oude AI-teksten, vreemde labels, HTML-rommel of afgekapte coupletten.</div>`;
+            return;
+        }
+        const alle = _aiScanResultaten.bevindingen || [];
+        const hoogAantal = alle.filter(b => b.ernst === 'hoog').length;
+        const lijst = _aiScanAlleenHoog ? alle.filter(b => b.ernst === 'hoog') : alle;
+
+        const filterBalk = `
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-gray-100 dark:border-white/10">
+                <div class="text-[11px] text-gray-600 dark:text-gray-300">
+                    <strong>${alle.length}</strong> verdacht${alle.length === 1 ? '' : 'e'} uit <strong>${_aiScanResultaten.totaalGescand}</strong> liederen
+                    ${hoogAantal > 0 ? `· <span class="text-red-600 dark:text-red-400 font-bold">${hoogAantal} hoog risico</span>` : ''}
+                    ${_aiScanResultaten.totaalGoedgekeurd > 0 ? `· <span class="text-emerald-600 dark:text-emerald-400">${_aiScanResultaten.totaalGoedgekeurd} geverifieerd</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1">
+                    <button type="button" onclick="window.AdminTools?.zetAiScanFilter(false)" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${!_aiScanAlleenHoog ? 'bg-[#007AFF] text-white' : 'bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300'}">Alle (${alle.length})</button>
+                    <button type="button" onclick="window.AdminTools?.zetAiScanFilter(true)" class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${_aiScanAlleenHoog ? 'bg-red-600 text-white' : 'bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300'}">Hoog risico (${hoogAantal})</button>
+                </div>
+            </div>`;
+
+        if (lijst.length === 0) {
+            box.innerHTML = filterBalk + `
+                <div class="mt-2.5 p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/40 text-xs text-emerald-800 dark:text-emerald-300 font-semibold">
+                    ✅ Geen verdachte liederen gevonden${_aiScanAlleenHoog ? ' met hoog risico' : ''}! De bibliotheek oogt schoon.
+                </div>`;
+            return;
+        }
+
+        const kaarten = lijst.slice(0, 40).map((b, idx) => {
+            const isHoog = b.ernst === 'hoog';
+            const badge = isHoog
+                ? `<span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300">🔴 Hoog risico</span>`
+                : `<span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">🟠 Controleer</span>`;
+            const redenTags = b.redenen.map(r => `<span class="px-1.5 py-0.5 rounded-md text-[9px] font-semibold bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300">${esc(r)}</span>`).join('');
+            const bronUrl = bouwBronZoekUrl(b.titel);
+            const jsTitel = esc(b.titel).replace(/'/g, '&#39;');
+            return `
+                <div class="p-3 rounded-xl bg-[#F5F5F7] dark:bg-[#2C2C2E] border ${isHoog ? 'border-red-200/80 dark:border-red-900/50' : 'border-gray-200/80 dark:border-white/10'} space-y-2">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-xs font-bold text-[#1D1D1F] dark:text-white">${esc(b.titel)}</span>
+                                ${badge}
+                                <span class="text-[10px] text-gray-400">(${b.coupletAantal} ${b.coupletAantal === 1 ? 'blok' : 'blokken'})</span>
+                            </div>
+                            <div class="flex flex-wrap gap-1 mt-1">${redenTags}</div>
+                            <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-1 line-clamp-2 italic">"${esc(b.snippet)}"</div>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                        <button type="button" onclick="window.AdminTools?.toggleAiScanTekst(${idx})" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-white dark:bg-white/10 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-white/10 hover:bg-gray-50 cursor-pointer">👁️ Bekijk tekst</button>
+                        <a href="${esc(bronUrl)}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/40 hover:bg-purple-100">🔗 Bron zoeken ↗</a>
+                        <button type="button" onclick="window.AdminTools?.toggleAiScanVervangBox(${idx})" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-[#007AFF] hover:bg-blue-600 text-white cursor-pointer">✏️ Vervang</button>
+                        <button type="button" onclick="window.AdminTools?.markeerLiedAlsGeverifieerd('${jsTitel}')" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40 hover:bg-emerald-100 cursor-pointer">✓ Klopt</button>
+                        <button type="button" onclick="window.AdminTools?.verwijderVerdachtLiedUitScanner('${jsTitel}')" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200/70 dark:border-red-900/40 hover:bg-red-100 cursor-pointer">🗑️ Verwijder</button>
+                    </div>
+                    <pre id="aiScanPreview_${idx}" class="hidden p-2.5 rounded-lg bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-white/10 text-[11px] text-gray-700 dark:text-gray-200 whitespace-pre-wrap font-sans max-h-48 overflow-y-auto">${esc(b.volledigeTekst)}</pre>
+                    <div id="aiScanVervangBox_${idx}" class="hidden space-y-2 pt-1">
+                        <textarea id="aiScanVervangTa_${idx}" rows="4" placeholder="Plak hier de echte tekst vanaf Liedbundels Online of DNP (wordt automatisch genormaliseerd en gecontroleerd op liednummer)..." class="w-full bg-white dark:bg-[#1C1C1E] dark:text-white border border-blue-200 dark:border-blue-800/60 rounded-xl p-2.5 text-xs outline-none focus:border-[#007AFF] resize-y"></textarea>
+                        <div class="flex justify-end gap-1.5">
+                            <button type="button" onclick="window.AdminTools?.toggleAiScanVervangBox(${idx})" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-white dark:bg-white/10 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-white/10 cursor-pointer">Annuleren</button>
+                            <button type="button" onclick="window.AdminTools?.slaVervangenLiedUitScannerOp(${idx})" class="px-3 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">💾 Opslaan &amp; verifiëren</button>
+                        </div>
+                    </div>
+                </div>`;
+        }).join('');
+
+        const meerInfo = lijst.length > 40 ? `<div class="text-[10px] text-gray-400 text-center pt-1">Eerste 40 van ${lijst.length} getoond — werk er een paar weg en scan opnieuw.</div>` : '';
+        box.innerHTML = filterBalk + `<div class="mt-2.5 space-y-2 max-h-96 overflow-y-auto pr-0.5">${kaarten}</div>` + meerInfo;
+    }
+
+    // =====================================================================
     // RENDER: TABBLAD 🛠️ TOOLS IN BEHEERDER-DASHBOARD
     // =====================================================================
     function renderAdminToolsTab() {
@@ -701,7 +1008,22 @@
                 </div>
             </div>
 
-            <!-- 4. 1-klik Cloud Back-up -->
+            <!-- 4. Bibliotheek AI- & Kwaliteitsscanner (alleen voor beheerders in Tools) -->
+            <div class="mt-3.5 p-4 rounded-2xl bg-white dark:bg-[#242426] border border-black/[0.06] dark:border-white/10 shadow-2xs space-y-3">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-300 flex items-center justify-center text-sm shrink-0">🕵️</div>
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-[#1D1D1F] dark:text-white">Bibliotheek AI- &amp; Kwaliteitsscanner</div>
+                            <div class="text-[10px] text-gray-500 dark:text-gray-400">Spoor oude AI-liederen, vreemde labels of afgekapte teksten op en vervang/verwijder in 1 klik</div>
+                        </div>
+                    </div>
+                    <button type="button" onclick="window.AdminTools?.startAiBibliotheekScan()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer shrink-0">🔍 Scan bibliotheek</button>
+                </div>
+                <div id="adminAiScannerBox"></div>
+            </div>
+
+            <!-- 5. 1-klik Cloud Back-up -->
             <div class="mt-3.5 p-4 rounded-2xl bg-gradient-to-r from-blue-50/80 to-indigo-50/70 dark:from-blue-950/30 dark:to-indigo-950/30 border border-blue-200/60 dark:border-blue-800/40 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5 min-w-0">
                     <div class="w-8 h-8 rounded-xl bg-white dark:bg-white/10 text-[#007AFF] flex items-center justify-center text-sm shadow-2xs shrink-0">💾</div>
@@ -725,6 +1047,7 @@
         } else {
             tekenStatusCheckUI();
         }
+        tekenAiScannerUI();
     }
 
     const api = {
@@ -742,6 +1065,14 @@
         berekenTopLiederen,
         laadOverzichtExtras,
         downloadBackupJson,
+        scanBibliotheekOpAiLiederen,
+        startAiBibliotheekScan,
+        zetAiScanFilter,
+        toggleAiScanTekst,
+        toggleAiScanVervangBox,
+        markeerLiedAlsGeverifieerd,
+        slaVervangenLiedUitScannerOp,
+        verwijderVerdachtLiedUitScanner,
         renderAdminToolsTab,
         getState: () => _state
     };

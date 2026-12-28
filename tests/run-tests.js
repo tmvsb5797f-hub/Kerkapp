@@ -969,5 +969,23 @@ test('Export-keuze pop-up (Download of Mail naar liturgie@cgkmaassluis.nl met op
     assert.ok(authJs.includes('async function zetGebruikerNaam(') && authJs.includes('getAfzenderNaam') && authJs.includes('✏️ Naam'), 'Optie om naam per teamlid in Beheerder-dashboard in te stellen ontbreekt');
 });
 
+test('Bibliotheek AI- & Kwaliteitsscanner in Beheer -> Tools (js/admin-tools.js)', () => {
+    const tools = require(path.join(ROOT, 'js', 'admin-tools.js'));
+    const scan = tools.scanBibliotheekOpAiLiederen({
+        'Psalm 23': '1.\nDe Heer is mijn Herder!\n\'k Heb al wat mij lust;\nHij zal mij geleiden\nnaar grazige weiden.',
+        'Weerklank Lied 999': '**Couplet 1:**\nHier is de tekst van het lied:\n[Chorus]\nHallelujah, licht in de duisternis, schijnt in de nacht.',
+        'Opwekking 888': '1.\nKort',
+        'Weerklank Lied 777': '1.\n[Refrein]\nHand in hand gaan wij door het leven',
+        '__week_tikkie__': '{"url":"https://tikkie.me"}'
+    }, ['Weerklank Lied 777']);
+
+    assert.strictEqual(scan.totaalGescand, 4);
+    assert.strictEqual(scan.bevindingen.some(b => b.titel === 'Psalm 23'), false, 'Echte schone psalm mag niet als verdacht gemarkeerd worden');
+    assert.strictEqual(scan.bevindingen.some(b => b.titel === 'Weerklank Lied 777'), false, 'Geverifieerd lied moet overgeslagen worden');
+    const aiHit = scan.bevindingen.find(b => b.titel === 'Weerklank Lied 999');
+    assert.ok(aiHit && aiHit.ernst === 'hoog', 'AI-tekst met markdown, [Chorus] en disclaimer moet als hoog risico gedetecteerd worden');
+    assert.ok(scan.bevindingen.some(b => b.titel === 'Opwekking 888'), 'Zeer korte/afgekapte tekst moet gedetecteerd worden');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);
