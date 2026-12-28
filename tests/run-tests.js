@@ -992,5 +992,12 @@ test('Bibliotheek AI- & Kwaliteitsscanner in Beheer -> Tools (js/admin-tools.js)
     assert.ok(html.includes('id="adminLogFilter_verwijderd"') && authJs.includes('function zetLogboekFilter('), 'Filterknop voor verwijderingen in het Logboek ontbreekt');
 });
 
+test('Rustige ouderenvriendelijke Basis-rondleiding (5 stappen standaard + schakelaar naar alle 16 functies)', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes('const uitlegBasisScenes = [') && html.includes('window.zetUitlegModus = function(modus)'), 'Basis-rondleiding (5 stappen) en modusschakelaar ontbreken');
+    assert.ok(html.includes('id="uitlegBasisStappenBalk"') && html.includes('id="uitlegModusBasisBtn"') && html.includes('id="uitlegModusAlleBtn"'), 'UI-knoppen voor Basis (5) vs Alles (16) ontbreken in uitlegModal');
+    assert.ok(html.includes('liturgie@cgkmaassluis.nl') && html.includes('je kunt niets kapotmaken'), 'Geruststellende taal en up-to-date export-uitleg ontbreken in Basis-rondleiding');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);
