@@ -3501,8 +3501,8 @@
 
         <div class="h-4 w-px bg-gray-200 dark:bg-gray-700/60 my-auto flex-shrink-0"></div>
 
-        <!-- 4. Primaire Actie: Exporteer PowerPoint -->
-        <button id="exporteerKnop" onclick="maakPowerPoint()" class="min-h-[42px] bg-[#007AFF] hover:bg-blue-600 text-white px-3.5 sm:px-4 py-2 rounded-full shadow-[0_4px_16px_rgba(0,122,255,0.32)] active:scale-95 transition-all duration-200 flex items-center justify-center gap-1.5 border border-white/20 font-semibold text-xs sm:text-[13px] tracking-[-0.01em] flex-shrink-0 whitespace-nowrap cursor-pointer">
+        <!-- 4. Primaire Actie: Exporteer PowerPoint (opent keuze: Download of Verstuur naar liturgie@cgkmaassluis.nl) -->
+        <button id="exporteerKnop" onclick="openExportKeuzeModal()" class="min-h-[42px] bg-[#007AFF] hover:bg-blue-600 text-white px-3.5 sm:px-4 py-2 rounded-full shadow-[0_4px_16px_rgba(0,122,255,0.32)] active:scale-95 transition-all duration-200 flex items-center justify-center gap-1.5 border border-white/20 font-semibold text-xs sm:text-[13px] tracking-[-0.01em] flex-shrink-0 whitespace-nowrap cursor-pointer">
             <svg class="w-4 h-4 text-white flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
             <span>Exporteer<span class="hidden sm:inline"> PowerPoint</span></span>
         </button>
@@ -20981,6 +20981,7 @@ window.addEventListener('keydown', (e) => {
         if (checkModal('desktopCommandPalette', () => window.DeviceEngine?.toggleCommandPalette(false))) return;
         if (checkModal('eigenDiaModal', window.sluitEigenDiaModal)) return;
         if (checkModal('welkomstdiaModal', sluitWelkomstdiaModal)) return;
+        if (checkModal('exportKeuzeModal', window.sluitExportKeuzeModal)) return;
         if (checkModal('preflightModal', window.sluitPreflightModal)) return;
         if (checkModal('tikkieModal', window.sluitTikkieModal)) return;
         if (checkModal('liederenBeheerModal', window.sluitLiederenBeheerModal)) return;
@@ -21454,6 +21455,7 @@ window.wisselInfoTab = function(tabId) {
 };
 
 const APPS_SCRIPT_MAIL_URL = "https://script.google.com/macros/s/AKfycbybKgYL79mkdzkW50dhZuufthBmZ6UWlh3f5kaAjJXjmHGUqCXOPGjvwU7am0y8K5NPGQ/exec";
+const KERK_LITURGIE_EMAIL = "liturgie@cgkmaassluis.nl";
 
 window.slaLiturgieEmailOp = function(email) {
     if (!email) return;
@@ -21465,30 +21467,160 @@ window.slaLiturgieEmailOp = function(email) {
     }
 };
 
-window.stuurLiturgieNaarMij = async function() {
+window.openExportKeuzeModal = function() {
+    if (!liturgieVolgorde || liturgieVolgorde.length === 0) {
+        window.toonToast("Voeg eerst een item toe aan de volgorde.", "error");
+        return;
+    }
+    const modal = document.getElementById('exportKeuzeModal');
+    if (!modal) {
+        window.maakPowerPoint();
+        return;
+    }
+
+    const datum = (document.getElementById('datumInput')?.value || '').trim();
+    const voorganger = (document.getElementById('voorgangerInput')?.value || '').trim();
+    const subEl = document.getElementById('exportKeuzeDienstSub');
+    if (subEl) {
+        const delen = [datum || 'Zonder datum', voorganger, `${liturgieVolgorde.length} onderdelen`].filter(Boolean);
+        subEl.textContent = delen.join(' · ');
+    }
+
+    const profiel = (window.AuthAdmin && typeof window.AuthAdmin.getActiefProfiel === 'function')
+        ? window.AuthAdmin.getActiefProfiel()
+        : (window._actieveAccount || null);
+    const googleEmail = (profiel && !profiel.isTrustedDevice && profiel.email) ? String(profiel.email).trim() : '';
+    const ingesteldeNaam = (window.AuthAdmin && typeof window.AuthAdmin.getAfzenderNaam === 'function')
+        ? window.AuthAdmin.getAfzenderNaam()
+        : (profiel?.customName || (!profiel?.isTrustedDevice ? profiel?.displayName : '') || '');
+
+    const kopieRow = document.getElementById('exportMailKopieGoogleRow');
+    const kopieLabel = document.getElementById('exportMailKopieGoogleAdres');
+    const kopieCb = document.getElementById('exportMailKopieMakerCb');
+    const kopieHandmatigWrap = document.getElementById('exportMailKopieHandmatigWrap');
+    const kopieHandmatigInp = document.getElementById('exportMailKopieHandmatigInput');
+
+    if (googleEmail) {
+        if (kopieRow) kopieRow.classList.remove('hidden');
+        if (kopieLabel) kopieLabel.textContent = googleEmail;
+        if (kopieCb) kopieCb.checked = true;
+        if (kopieHandmatigWrap) kopieHandmatigWrap.classList.add('hidden');
+    } else {
+        if (kopieRow) kopieRow.classList.add('hidden');
+        if (kopieHandmatigWrap) kopieHandmatigWrap.classList.remove('hidden');
+        if (kopieHandmatigInp && !kopieHandmatigInp.value) {
+            kopieHandmatigInp.value = localStorage.getItem('exportMakerKopieEmail') || '';
+        }
+    }
+
+    const naamInp = document.getElementById('exportMailAfzenderNaamInput');
+    if (naamInp) {
+        naamInp.value = ingesteldeNaam || localStorage.getItem('exportAfzenderNaamFallback') || '';
+    }
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    if (window.lockBodyScroll) window.lockBodyScroll(true, 'exportKeuzeModal');
+};
+
+window.sluitExportKeuzeModal = function() {
+    const modal = document.getElementById('exportKeuzeModal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+    if (window.lockBodyScroll) window.lockBodyScroll(false, 'exportKeuzeModal');
+};
+
+window.exportKeuzeDownload = function() {
+    window.sluitExportKeuzeModal();
+    window.maakPowerPoint();
+};
+
+window.exportKeuzeVerstuurNaarKerk = async function() {
+    const profiel = (window.AuthAdmin && typeof window.AuthAdmin.getActiefProfiel === 'function')
+        ? window.AuthAdmin.getActiefProfiel()
+        : (window._actieveAccount || null);
+    const googleEmail = (profiel && !profiel.isTrustedDevice && profiel.email) ? String(profiel.email).trim() : '';
+    const kopieAan = document.getElementById('exportMailKopieMakerCb')?.checked !== false;
+    const handmatigEmail = (document.getElementById('exportMailKopieHandmatigInput')?.value || '').trim();
+    const opmerking = (document.getElementById('exportMailOpmerkingInput')?.value || '').trim();
+    const afzenderNaam = (document.getElementById('exportMailAfzenderNaamInput')?.value || '').trim();
+    const ookDownloaden = Boolean(document.getElementById('exportMailOokDownloadenCb')?.checked);
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const ontvangers = [KERK_LITURGIE_EMAIL];
+    if (googleEmail && kopieAan && googleEmail.toLowerCase() !== KERK_LITURGIE_EMAIL.toLowerCase()) {
+        ontvangers.push(googleEmail);
+    } else if (!googleEmail && handmatigEmail) {
+        if (!emailRegex.test(handmatigEmail)) {
+            window.toonToast("Vul een geldig eigen e-mailadres in (of laat het veld leeg).", "warning");
+            return;
+        }
+        try { localStorage.setItem('exportMakerKopieEmail', handmatigEmail); } catch (e) {}
+        if (handmatigEmail.toLowerCase() !== KERK_LITURGIE_EMAIL.toLowerCase()) {
+            ontvangers.push(handmatigEmail);
+        }
+    }
+    if (afzenderNaam && !googleEmail) {
+        try { localStorage.setItem('exportAfzenderNaamFallback', afzenderNaam); } catch (e) {}
+    }
+
+    const verzendKnop = document.getElementById('exportMailVerstuurKnop');
+    await window.stuurLiturgieNaarMij({
+        ontvangers,
+        opmerking,
+        afzenderNaam,
+        ookDownloaden,
+        knopEl: verzendKnop,
+        onSucces: () => {
+            const opmEl = document.getElementById('exportMailOpmerkingInput');
+            if (opmEl) opmEl.value = '';
+            window.sluitExportKeuzeModal();
+        }
+    });
+};
+
+window.stuurLiturgieNaarMij = async function(customOpties = null) {
     if (!liturgieVolgorde || liturgieVolgorde.length === 0) {
         window.toonToast("Voeg eerst een item toe aan de liturgie om te mailen.", "warning");
         return;
     }
 
-    const emailInput = document.getElementById('liturgieMijnEmailInput');
-    let doelEmail = (emailInput ? emailInput.value.trim() : '') || localStorage.getItem('liturgieBestemmingEmail') || 'sempjons@gmail.com';
-    
-    // Basis e-mail validatie
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(doelEmail)) {
-        window.toonToast("Vul een geldig e-mailadres in.", "warning");
-        if (emailInput) {
-            emailInput.focus();
-            emailInput.classList.add('ring-2', 'ring-red-500');
-            setTimeout(() => emailInput.classList.remove('ring-2', 'ring-red-500'), 2500);
+    let ontvangersLijst = [];
+    if (customOpties && Array.isArray(customOpties.ontvangers) && customOpties.ontvangers.length > 0) {
+        ontvangersLijst = customOpties.ontvangers.map(e => String(e || '').trim()).filter(e => emailRegex.test(e));
+    } else {
+        const emailInput = document.getElementById('liturgieMijnEmailInput');
+        const enkelEmail = (emailInput ? emailInput.value.trim() : '') || localStorage.getItem('liturgieBestemmingEmail') || KERK_LITURGIE_EMAIL;
+        if (!emailRegex.test(enkelEmail)) {
+            window.toonToast("Vul een geldig e-mailadres in.", "warning");
+            if (emailInput) {
+                emailInput.focus();
+                emailInput.classList.add('ring-2', 'ring-red-500');
+                setTimeout(() => emailInput.classList.remove('ring-2', 'ring-red-500'), 2500);
+            }
+            return;
         }
-        return;
+        localStorage.setItem('liturgieBestemmingEmail', enkelEmail);
+        ontvangersLijst = [enkelEmail];
     }
 
-    localStorage.setItem('liturgieBestemmingEmail', doelEmail);
+    if (ontvangersLijst.length === 0) {
+        window.toonToast("Geen geldig e-mailadres gevonden.", "warning");
+        return;
+    }
+    const doelEmailStr = ontvangersLijst.join(', ');
+    const opmerkingTekst = (customOpties && typeof customOpties.opmerking === 'string') ? customOpties.opmerking.trim() : '';
+    const autoNaam = (window.AuthAdmin && typeof window.AuthAdmin.getAfzenderNaam === 'function')
+        ? window.AuthAdmin.getAfzenderNaam()
+        : '';
+    const afzenderNaam = ((customOpties && typeof customOpties.afzenderNaam === 'string') ? customOpties.afzenderNaam.trim() : '') || autoNaam || 'Liturgie Assistent Pro';
+    const ookDownloaden = (customOpties && typeof customOpties.ookDownloaden === 'boolean') ? customOpties.ookDownloaden : true;
 
     const knoppen = [
+        customOpties?.knopEl,
         document.getElementById('stuurLiturgieModalKnop'),
         document.getElementById('preflightMailBtn')
     ].filter(Boolean);
@@ -21516,10 +21648,13 @@ window.stuurLiturgieNaarMij = async function() {
             ? window.getWelkomstdiaBijbelLijst()
             : liturgieVolgorde.filter(item => item.type === "Schriftlezing").map(item => item.titel.replace(" (HSV)", ""));
 
+        const opmerkingBlok = opmerkingTekst
+            ? `\nOpmerking:\n${opmerkingTekst}\n`
+            : '';
+
         const emailBericht = `Goedendag,
 
-Hierbij de complete liturgie en bijbehorende PowerPoint-presentatie voor de komende dienst:
-
+Hierbij de complete liturgie en bijbehorende PowerPoint-presentatie voor de komende dienst:${opmerkingBlok}
 Gemeente: ${gemeente}
 Datum: ${datum || 'Zondag'}
 Voorganger: ${voorganger || 'Niet ingevuld'}
@@ -21535,7 +21670,7 @@ Aantal onderdelen in liturgie: ${liturgieVolgorde.length}
 De PowerPoint (.pptx) is als bijlage toegevoegd aan deze e-mail in het 16:9 beamerformaat van ${gemeente} (welkomstdia met Meelees-QR, liederen per vers verdeeld, Schriftlezing en eventuele collecte-QR).
 
 Met vriendelijke groet,
-Liturgie Assistent Pro`;
+${afzenderNaam}`;
 
         // 3. Converteer PowerPoint Blob naar Base64
         const pptxBase64 = await new Promise((resolve, reject) => {
@@ -21552,16 +21687,16 @@ Liturgie Assistent Pro`;
         let mailVerzonden = false;
 
         // 4. Verstuur mét echte .pptx bijlage via Google Apps Script (Gmail)
+        //    GmailApp.sendEmail accepteert direct komma-gescheiden adressen (liturgie@cgkmaassluis.nl + kopie maker)!
         try {
             knoppen.forEach(k => {
                 k.innerHTML = '<span>🚀</span><span>Verzenden via Gmail...</span>';
             });
-            // Gebruik text/plain;charset=utf-8 om CORS preflight requests in Google Apps Script te omzeilen
             await fetch(APPS_SCRIPT_MAIL_URL, {
                 method: "POST",
                 headers: { "Content-Type": "text/plain;charset=utf-8" },
                 body: JSON.stringify({
-                    ontvanger: doelEmail,
+                    ontvanger: doelEmailStr,
                     onderwerp: `Liturgie PowerPoint: ${datum || 'Kerkdienst'} - ${voorganger || gemeente}`,
                     bericht: emailBericht,
                     bestandsnaam: bestandsnaam,
@@ -21574,13 +21709,19 @@ Liturgie Assistent Pro`;
             console.warn("Fout bij Apps Script aanroep:", gasErr);
         }
 
-        // 5. Download altijd direct de PowerPoint in het Bethelkerk-formaat naar de computer
-        await pres.writeFile(bestandsnaam);
+        // 5. Optioneel ook lokaal downloaden & altijd markeren als geëxporteerd in het archief
+        if (ookDownloaden) {
+            await pres.writeFile(bestandsnaam);
+        }
+        if (typeof window.slaLiturgieOp === 'function') {
+            window.slaLiturgieOp(true, { geexporteerd: true });
+        }
 
         if (mailVerzonden) {
-            window.toonToast(`📧 Liturgie mét PowerPoint (.pptx) via Gmail verzonden naar ${doelEmail}!`, "success");
+            window.toonToast(`📧 Liturgie (.pptx) verzonden naar ${doelEmailStr}!`, "success");
+            if (customOpties && typeof customOpties.onSucces === 'function') customOpties.onSucces();
         } else {
-            window.toonToast("PowerPoint gedownload! (Mail kon tijdelijk niet bereikt worden)", "warning");
+            window.toonToast(ookDownloaden ? "PowerPoint gedownload! (Mail kon tijdelijk niet bereikt worden)" : "Mail kon tijdelijk niet bereikt worden — probeer te downloaden.", "warning");
         }
     } catch(err) {
         console.error("Fout bij sturen liturgie mail:", err);
@@ -23065,6 +23206,82 @@ window.verstuurExportFeedback = async function() {
                         </button>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- EXPORT KEUZE MODAL: Download PowerPoint of Verstuur naar liturgie@cgkmaassluis.nl -->
+<div id="exportKeuzeModal" class="fixed inset-0 z-[145] hidden items-center justify-center bg-black/45 p-3 sm:p-4 overscroll-contain" onclick="if(event.target === this) window.sluitExportKeuzeModal()">
+    <div class="bg-white dark:bg-[#1C1C1E] w-full max-w-lg rounded-[26px] shadow-2xl border border-black/[0.07] dark:border-white/10 overflow-hidden flex flex-col max-h-[90dvh]">
+        <div class="px-5 py-4 border-b border-gray-100 dark:border-white/10 flex items-center justify-between gap-3 bg-white dark:bg-[#1C1C1E]">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-2xl bg-blue-500/10 text-[#007AFF] flex items-center justify-center text-lg shrink-0">📤</div>
+                <div class="min-w-0">
+                    <h3 class="text-sm sm:text-base font-bold text-[#1D1D1F] dark:text-white leading-tight">PowerPoint exporteren</h3>
+                    <p id="exportKeuzeDienstSub" class="text-[11px] text-gray-500 dark:text-gray-400 truncate mt-0.5">Kies hoe je de presentatie wilt delen</p>
+                </div>
+            </div>
+            <button type="button" onclick="window.sluitExportKeuzeModal()" class="w-8 h-8 rounded-full bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/15 flex items-center justify-center text-gray-500 dark:text-gray-300 transition-colors cursor-pointer shrink-0" title="Sluiten">✕</button>
+        </div>
+
+        <div class="p-4 sm:p-5 overflow-y-auto space-y-3.5">
+            <!-- Optie 1: Direct downloaden -->
+            <button type="button" onclick="window.exportKeuzeDownload()" class="w-full p-3.5 rounded-2xl bg-[#F5F5F7] dark:bg-[#2C2C2E] hover:bg-blue-50/70 dark:hover:bg-blue-950/30 border border-black/[0.06] dark:border-white/10 hover:border-[#007AFF]/40 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer group">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-[#007AFF] text-white flex items-center justify-center text-lg shadow-xs shrink-0">📥</div>
+                    <div class="min-w-0">
+                        <div class="text-sm font-bold text-[#1D1D1F] dark:text-white group-hover:text-[#007AFF] transition-colors">Download PowerPoint (.pptx)</div>
+                        <div class="text-[11px] text-gray-500 dark:text-gray-400">Direct opslaan op dit apparaat voor de beamer</div>
+                    </div>
+                </div>
+                <span class="text-gray-400 group-hover:text-[#007AFF] text-sm font-bold shrink-0">→</span>
+            </button>
+
+            <!-- Optie 2: Versturen naar liturgie@cgkmaassluis.nl -->
+            <div class="p-4 rounded-2xl bg-gradient-to-br from-purple-50/80 via-indigo-50/60 to-blue-50/70 dark:from-purple-950/30 dark:via-indigo-950/25 dark:to-blue-950/30 border border-purple-200/80 dark:border-purple-800/50 space-y-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white flex items-center justify-center text-lg shadow-xs shrink-0">📧</div>
+                    <div class="min-w-0">
+                        <div class="text-sm font-bold text-[#1D1D1F] dark:text-white">Verstuur naar liturgie@cgkmaassluis.nl</div>
+                        <div class="text-[11px] text-gray-600 dark:text-gray-400">Mailt het overzicht + de kant-en-klare .pptx bijlage</div>
+                    </div>
+                </div>
+
+                <!-- Automatische kopie naar maker -->
+                <div id="exportMailKopieGoogleRow" class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/85 dark:bg-[#1C1C1E]/80 border border-purple-200/60 dark:border-white/10">
+                    <label class="flex items-center gap-2 text-xs text-[#1D1D1F] dark:text-gray-200 cursor-pointer min-w-0">
+                        <input id="exportMailKopieMakerCb" type="checkbox" checked class="w-4 h-4 rounded text-purple-600 border-gray-300 focus:ring-purple-500 cursor-pointer shrink-0"/>
+                        <span class="truncate">Automatische kopie naar <strong id="exportMailKopieGoogleAdres" class="text-purple-700 dark:text-purple-300"></strong></span>
+                    </label>
+                </div>
+
+                <div id="exportMailKopieHandmatigWrap" class="hidden space-y-1">
+                    <label for="exportMailKopieHandmatigInput" class="text-[11px] font-semibold text-gray-600 dark:text-gray-300 block">Optionele kopie naar eigen e-mailadres</label>
+                    <input id="exportMailKopieHandmatigInput" type="email" placeholder="jouw@email.nl (optioneel)" class="w-full bg-white dark:bg-[#1C1C1E] dark:text-white border border-gray-200 dark:border-white/15 rounded-xl px-3 py-2 text-xs outline-none focus:border-purple-500"/>
+                </div>
+
+                <!-- Optionele opmerking -->
+                <div class="space-y-1">
+                    <label for="exportMailOpmerkingInput" class="text-[11px] font-semibold text-gray-700 dark:text-gray-300 block">Opmerking bij de mail <span class="font-normal text-gray-400">(optioneel)</span></label>
+                    <textarea id="exportMailOpmerkingInput" rows="2" placeholder="Bijv. Extra kinderlied toegevoegd, of let op de collecte voor de diaconie..." class="w-full bg-white dark:bg-[#1C1C1E] dark:text-white border border-gray-200 dark:border-white/15 rounded-xl px-3 py-2 text-xs outline-none focus:border-purple-500 resize-y"></textarea>
+                </div>
+
+                <!-- Ondertekening (naam uit dashboard / Google) -->
+                <div class="space-y-1">
+                    <label for="exportMailAfzenderNaamInput" class="text-[11px] font-semibold text-gray-700 dark:text-gray-300 block">Ondertekening onderaan de mail</label>
+                    <input id="exportMailAfzenderNaamInput" type="text" placeholder="Jouw naam (bijv. Sem)" class="w-full bg-white dark:bg-[#1C1C1E] dark:text-white border border-gray-200 dark:border-white/15 rounded-xl px-3 py-2 text-xs outline-none focus:border-purple-500"/>
+                </div>
+
+                <label class="flex items-center gap-2 text-[11px] text-gray-600 dark:text-gray-300 cursor-pointer">
+                    <input id="exportMailOokDownloadenCb" type="checkbox" class="w-3.5 h-3.5 rounded text-purple-600 border-gray-300 focus:ring-purple-500 cursor-pointer"/>
+                    <span>Ook direct op deze computer downloaden (.pptx)</span>
+                </label>
+
+                <button type="button" id="exportMailVerstuurKnop" onclick="window.exportKeuzeVerstuurNaarKerk()" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs sm:text-sm font-bold shadow-md active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer">
+                    <span>🚀</span>
+                    <span>Verstuur naar liturgie@cgkmaassluis.nl</span>
+                </button>
             </div>
         </div>
     </div>

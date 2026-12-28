@@ -959,5 +959,15 @@ test('Slimme liednummer-check (controleerLiedNummerMismatch): voorkomt dat lied 
     assert.ok(html.includes('window.slaOntbrekendMismatchAlsJuisteLiedOp') && html.includes('window.verplaatsOntbrekendTekst'), 'Slimme mismatch-acties in Ontbrekende Liederen pop-up ontbreken');
 });
 
+test('Export-keuze pop-up (Download of Mail naar liturgie@cgkmaassluis.nl met opmerking, kopie maker en ondertekening uit dashboard)', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const authJs = fs.readFileSync(path.join(ROOT, 'js', 'auth-admin.js'), 'utf8');
+    assert.ok(html.includes('id="exportKeuzeModal"') && html.includes('onclick="openExportKeuzeModal()"'), 'Export-keuze pop-up ontbreekt op Exporteer-knop');
+    assert.ok(html.includes('const KERK_LITURGIE_EMAIL = "liturgie@cgkmaassluis.nl";'), 'Standaard kerkadres liturgie@cgkmaassluis.nl ontbreekt');
+    assert.ok(html.includes('id="exportMailOpmerkingInput"') && html.includes('id="exportMailAfzenderNaamInput"') && html.includes('id="exportMailKopieMakerCb"'), 'Opmerking, ondertekening en kopie-naar-maker opties ontbreken');
+    assert.ok(html.includes('Met vriendelijke groet,\n${afzenderNaam}'), 'Mail moet eindigen met de naam van de maker');
+    assert.ok(authJs.includes('async function zetGebruikerNaam(') && authJs.includes('getAfzenderNaam') && authJs.includes('✏️ Naam'), 'Optie om naam per teamlid in Beheerder-dashboard in te stellen ontbreekt');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

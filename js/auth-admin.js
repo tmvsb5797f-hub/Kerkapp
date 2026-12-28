@@ -1235,6 +1235,50 @@
         }
     }
 
+    function getGebruikerWeergaveNaam(profiel) {
+        if (!profiel) return '';
+        const custom = String(profiel.customName || '').trim();
+        if (custom) return custom;
+        if (profiel.isTrustedDevice) return '';
+        return String(profiel.displayName || '').trim();
+    }
+
+    function getAfzenderNaam() {
+        return getGebruikerWeergaveNaam(_actiefProfiel);
+    }
+
+    function openNaamBewerken(uid) {
+        const box = document.getElementById('adminTeamNaamBox_' + uid);
+        if (!box) return;
+        box.classList.toggle('hidden');
+        if (!box.classList.contains('hidden')) {
+            const inp = document.getElementById('adminTeamNaamInput_' + uid);
+            if (inp) { inp.focus(); inp.select(); }
+        }
+    }
+
+    async function zetGebruikerNaam(uid, nieuweNaamRaw) {
+        if (!isHuidigeGebruikerAdmin() || !uid || !_usersMap[uid]) return;
+        const customName = String(nieuweNaamRaw || '').trim().slice(0, 60);
+        await wijzigGebruikerStatusOfRol(
+            uid,
+            { customName },
+            customName ? `✏️ Naam ingesteld op "${customName}"` : 'Naam teruggezet naar Google-naam'
+        );
+        if (_actiefProfiel && _actiefProfiel.uid === uid) {
+            _actiefProfiel = { ..._actiefProfiel, customName };
+            global._actieveAccount = _actiefProfiel;
+            bewaarAuthCache(_actiefProfiel);
+        }
+        renderAdminTeamTab();
+    }
+
+    function slaGebruikerNaamVanInput(uid) {
+        const inp = document.getElementById('adminTeamNaamInput_' + uid);
+        if (!inp) return;
+        zetGebruikerNaam(uid, inp.value);
+    }
+
     function renderAdminTeamTab() {
         const container = document.getElementById('adminTeamLijst');
         if (!container) return;
@@ -1299,27 +1343,37 @@
         actief.forEach(u => {
             const isZelf = _actiefProfiel && u.uid === _actiefProfiel.uid;
             const isAdmin = u.role === 'admin';
+            const weergaveNaam = (u.customName && u.customName.trim()) ? u.customName.trim() : (u.displayName || 'Onbekend');
+            const heeftCustomNaam = Boolean(u.customName && u.customName.trim());
             const rolBadge = isAdmin
                 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-[#007AFF] dark:bg-blue-900/50 dark:text-blue-300">👑 Beheerder</span>`
                 : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Beamerteam</span>`;
             html += `
-            <div class="p-3 rounded-2xl bg-white dark:bg-[#2C2C2E] border border-gray-200/70 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    ${veiligeFotoUrl(u.photoURL) ? `<img src="${esc(veiligeFotoUrl(u.photoURL))}" class="w-8 h-8 rounded-full border border-gray-200 shrink-0" alt=""/>` : `<div class="w-8 h-8 rounded-full bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-white font-bold text-xs flex items-center justify-center shrink-0">${esc((u.displayName || '?').charAt(0).toUpperCase())}</div>`}
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="text-xs font-bold text-[#1D1D1F] dark:text-white truncate">${esc(u.displayName || 'Onbekend')}${isZelf ? ' (jij)' : ''}</span>
-                            ${rolBadge}
+            <div class="p-3 rounded-2xl bg-white dark:bg-[#2C2C2E] border border-gray-200/70 dark:border-white/10 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2.5">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        ${veiligeFotoUrl(u.photoURL) ? `<img src="${esc(veiligeFotoUrl(u.photoURL))}" class="w-8 h-8 rounded-full border border-gray-200 shrink-0" alt=""/>` : `<div class="w-8 h-8 rounded-full bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-white font-bold text-xs flex items-center justify-center shrink-0">${esc(weergaveNaam.charAt(0).toUpperCase())}</div>`}
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-xs font-bold text-[#1D1D1F] dark:text-white truncate">${esc(weergaveNaam)}${isZelf ? ' (jij)' : ''}</span>
+                                ${rolBadge}
+                                ${heeftCustomNaam ? `<span class="px-1.5 py-0.5 rounded-md text-[9px] font-semibold bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300" title="Aangepaste naam voor e-mail afsluiting">✉️ Mailnaam</span>` : ''}
+                            </div>
+                            <div class="text-[11px] text-gray-500 dark:text-gray-400 truncate">${esc(u.email || '')}${heeftCustomNaam && u.displayName && u.displayName !== weergaveNaam ? ` · Google: ${esc(u.displayName)}` : ''} · laatst: ${esc(formatDatumTijd(u.lastLoginAt))}</div>
                         </div>
-                        <div class="text-[11px] text-gray-500 dark:text-gray-400 truncate">${esc(u.email || '')} · laatst: ${esc(formatDatumTijd(u.lastLoginAt))}</div>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button type="button" onclick="window.AuthAdmin.openNaamBewerken('${esc(u.uid)}')" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 hover:bg-purple-100 cursor-pointer" title="Stel de naam in waarmee e-mails van dit teamlid worden ondertekend">✏️ Naam</button>
+                        ${isAdmin
+                            ? `<button type="button" onclick="window.AuthAdmin.zetRol('${esc(u.uid)}', 'beamer')" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300 hover:bg-gray-200 cursor-pointer" title="Omzetten naar Beamerteam">Naar Beamerteam</button>`
+                            : `<button type="button" onclick="window.AuthAdmin.zetRol('${esc(u.uid)}', 'admin')" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] dark:text-blue-300 hover:bg-blue-100 cursor-pointer" title="Maak Beheerder">Maak Beheerder</button>`
+                        }
+                        ${!isZelf ? `<button type="button" onclick="window.AuthAdmin.intrekken('${esc(u.uid)}')" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 cursor-pointer">Intrekken</button>` : ''}
                     </div>
                 </div>
-                <div class="flex items-center gap-1.5">
-                    ${isAdmin
-                        ? `<button type="button" onclick="window.AuthAdmin.zetRol('${esc(u.uid)}', 'beamer')" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300 hover:bg-gray-200 cursor-pointer" title="Omzetten naar Beamerteam">Naar Beamerteam</button>`
-                        : `<button type="button" onclick="window.AuthAdmin.zetRol('${esc(u.uid)}', 'admin')" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-[#007AFF] dark:text-blue-300 hover:bg-blue-100 cursor-pointer" title="Maak Beheerder">Maak Beheerder</button>`
-                    }
-                    ${!isZelf ? `<button type="button" onclick="window.AuthAdmin.intrekken('${esc(u.uid)}')" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 cursor-pointer">Intrekken</button>` : ''}
+                <div id="adminTeamNaamBox_${esc(u.uid)}" class="hidden pt-2 border-t border-gray-100 dark:border-white/10 flex items-center gap-2">
+                    <input id="adminTeamNaamInput_${esc(u.uid)}" type="text" value="${esc(weergaveNaam)}" placeholder="Voor- of volledige naam (bijv. Sem)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.AuthAdmin.slaGebruikerNaamVanInput('${esc(u.uid)}');}" class="flex-1 min-w-0 bg-[#F5F5F7] dark:bg-[#1C1C1E] dark:text-white border border-gray-200 dark:border-white/15 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-[#007AFF]"/>
+                    <button type="button" onclick="window.AuthAdmin.slaGebruikerNaamVanInput('${esc(u.uid)}')" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-[#007AFF] hover:bg-blue-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer shrink-0">Opslaan</button>
                 </div>
             </div>`;
         });
@@ -1888,6 +1942,11 @@
         logUitAccount,
         isAdmin: isHuidigeGebruikerAdmin,
         getActiefProfiel: () => _actiefProfiel,
+        getAfzenderNaam,
+        getGebruikerWeergaveNaam,
+        openNaamBewerken,
+        zetGebruikerNaam,
+        slaGebruikerNaamVanInput,
         openAdminDashboard,
         sluitAdminDashboard,
         wisselAdminTab,
