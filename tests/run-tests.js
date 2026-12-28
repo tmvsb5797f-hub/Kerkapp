@@ -985,6 +985,11 @@ test('Bibliotheek AI- & Kwaliteitsscanner in Beheer -> Tools (js/admin-tools.js)
     const aiHit = scan.bevindingen.find(b => b.titel === 'Weerklank Lied 999');
     assert.ok(aiHit && aiHit.ernst === 'hoog', 'AI-tekst met markdown, [Chorus] en disclaimer moet als hoog risico gedetecteerd worden');
     assert.ok(scan.bevindingen.some(b => b.titel === 'Opwekking 888'), 'Zeer korte/afgekapte tekst moet gedetecteerd worden');
+
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const authJs = fs.readFileSync(path.join(ROOT, 'js', 'auth-admin.js'), 'utf8');
+    assert.ok(html.includes("window.logBibliotheekActiviteit(titel, 'verwijderd'") && html.includes("categorie: 'archief'"), 'Verwijder-acties (liederen + archief) moeten in het logboek worden vastgelegd');
+    assert.ok(html.includes('id="adminLogFilter_verwijderd"') && authJs.includes('function zetLogboekFilter('), 'Filterknop voor verwijderingen in het Logboek ontbreekt');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);

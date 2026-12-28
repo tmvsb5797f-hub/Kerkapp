@@ -827,7 +827,7 @@
             if (!ok) return;
         }
         if (typeof global.verwijderLiedUitCloud === 'function') {
-            await global.verwijderLiedUitCloud(titel);
+            await global.verwijderLiedUitCloud(titel, 'verwijderd via AI-scanner');
         }
         _aiScanResultaten = scanBibliotheekOpAiLiederen();
         tekenAiScannerUI();

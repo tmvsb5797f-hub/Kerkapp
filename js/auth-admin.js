@@ -45,6 +45,7 @@
     let _initResolve = null;
     let _adminLeafletMap = null;
     let _adminLogboekCache = null; // { entries: [], fetchedAt: number }
+    let _adminLogboekFilter = 'alle'; // 'alle' | 'bewerkt' | 'verwijderd'
     let _adminStatsCache = null;   // { fetchedAt: number, rendered: boolean }
     let _adminStatsBezig = false;
     const ADMIN_CACHE_TTL_MS = 60 * 1000;
@@ -1005,7 +1006,7 @@
     const ADMIN_TAB_META = {
         team: { titel: '👥 Teamleden', sub: 'Keur nieuwe Google-accounts goed en beheer rollen' },
         apparaten: { titel: '🖥️ Vertrouwde kerk-apparaten', sub: 'Kerk-computers die automatisch zonder Google-inlog mogen openen' },
-        logboek: { titel: '📝 Bibliotheek-logboek', sub: 'Overzicht van alle toegevoegde en aangepaste liederen' },
+        logboek: { titel: '📝 Activiteiten-logboek', sub: 'Overzicht van alle toegevoegde, aangepaste en verwijderde liederen & archief-items' },
         statistieken: { titel: '📊 Overzicht & Statistieken', sub: 'Live gebruikerskaart, 7-dagen grafiek, meelezers per dienst en top liederen' },
         brein: { titel: '🧠 Zelflerend Brein', sub: 'Goedgekeurde leerregels, correctievoorstellen van het team en feedback' },
         tools: { titel: '🛠️ Zondag & Beheertools', sub: 'Live systeemcheck, team-mededeling, Tikkie-planner en cloud back-up' }
@@ -1091,6 +1092,7 @@
 
     async function verwijderVertrouwdApparaat(deviceId) {
         if (!isHuidigeGebruikerAdmin() || !deviceId) return;
+        const oudLabel = (_trustedDevicesMap[deviceId] && _trustedDevicesMap[deviceId].label) || deviceId;
         try {
             await getUsersDocRef().set({
                 trustedDevices: { [deviceId]: firebase.firestore.FieldValue.delete() },
@@ -1098,6 +1100,12 @@
             }, { merge: true });
             delete _trustedDevicesMap[deviceId];
             renderAdminApparatenTab();
+            if (typeof global.logBibliotheekActiviteit === 'function') {
+                global.logBibliotheekActiviteit(`Apparaat: ${oudLabel} (${deviceId})`, 'verwijderd', 0, {
+                    categorie: 'beheer',
+                    detail: 'kerk-apparaat ingetrokken'
+                });
+            }
             if (typeof global.toonToast === 'function') {
                 global.toonToast(`Apparaat ${deviceId} ingetrokken.`, 'info');
             }
@@ -1399,40 +1407,71 @@
         container.innerHTML = html;
     }
 
+    function invalideerLogboekCache() {
+        _adminLogboekCache = null;
+    }
+
+    function zetLogboekFilter(filter) {
+        _adminLogboekFilter = filter || 'alle';
+        ['alle', 'bewerkt', 'verwijderd'].forEach(f => {
+            const btn = document.getElementById('adminLogFilter_' + f);
+            if (!btn) return;
+            const actief = f === _adminLogboekFilter;
+            if (actief) {
+                btn.className = f === 'verwijderd'
+                    ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 text-white cursor-pointer'
+                    : 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#007AFF] text-white cursor-pointer';
+            } else {
+                btn.className = f === 'verwijderd'
+                    ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-[#242426] border border-gray-200 dark:border-white/10 text-red-600 dark:text-red-400 cursor-pointer'
+                    : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-[#242426] border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 cursor-pointer';
+            }
+        });
+        filterAdminLogboekLijst();
+    }
+
     function filterAdminLogboekLijst() {
         const container = document.getElementById('adminLogboekLijst');
         if (!container) return;
         const entries = (_adminLogboekCache && Array.isArray(_adminLogboekCache.entries)) ? _adminLogboekCache.entries : [];
         const zoek = (document.getElementById('adminLogboekZoek')?.value || '').trim().toLowerCase();
-        const gefilterd = zoek
-            ? entries.filter(e =>
-                (e.titel || '').toLowerCase().includes(zoek) ||
+        const gefilterd = entries.filter(e => {
+            if (_adminLogboekFilter === 'verwijderd' && e.actie !== 'verwijderd') return false;
+            if (_adminLogboekFilter === 'bewerkt' && e.actie === 'verwijderd') return false;
+            if (!zoek) return true;
+            return (e.titel || '').toLowerCase().includes(zoek) ||
                 (e.afzender || '').toLowerCase().includes(zoek) ||
-                (e.gemeente || '').toLowerCase().includes(zoek)
-            )
-            : entries;
+                (e.gemeente || '').toLowerCase().includes(zoek) ||
+                (e.detail || '').toLowerCase().includes(zoek) ||
+                (e.actie || '').toLowerCase().includes(zoek);
+        });
 
         if (gefilterd.length === 0) {
-            container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Geen logboekregels gevonden.</p>';
+            container.innerHTML = `<p class="text-xs text-gray-400 text-center py-6">${_adminLogboekFilter === 'verwijderd' ? 'Geen verwijderingen vastgelegd.' : 'Geen logboekregels gevonden.'}</p>`;
             return;
         }
 
         container.innerHTML = gefilterd.slice(0, 120).map(e => {
-            const badgeClass = e.actie === 'verwijderd'
+            const isVerw = e.actie === 'verwijderd';
+            const badgeClass = isVerw
                 ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
                 : (e.actie === 'bijgewerkt'
                     ? 'bg-blue-100 text-[#007AFF] dark:bg-blue-900/40 dark:text-blue-300'
                     : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300');
+            const catIcon = e.categorie === 'archief' ? '📂' : (e.categorie === 'beheer' ? '🛡️' : '🎵');
+            const telLabel = e.verzenAantal
+                ? (e.categorie === 'archief' ? `(${esc(e.verzenAantal)} items)` : `(${esc(e.verzenAantal)} verzen)`)
+                : '';
             return `
-            <div class="p-2.5 rounded-xl bg-white dark:bg-[#2C2C2E] border border-gray-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+            <div class="p-2.5 rounded-xl ${isVerw ? 'bg-red-50/40 dark:bg-red-950/20 border-red-200/70 dark:border-red-900/40' : 'bg-white dark:bg-[#2C2C2E] border-gray-100 dark:border-white/10'} border flex flex-wrap items-center justify-between gap-2">
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 flex-wrap">
                         <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase ${badgeClass}">${esc(e.actie || 'nieuw')}</span>
-                        <span class="text-xs font-bold text-[#1D1D1F] dark:text-white truncate">${esc(e.titel || '')}</span>
-                        ${e.verzenAantal ? `<span class="text-[10px] text-gray-400">(${esc(e.verzenAantal)} verzen)</span>` : ''}
+                        <span class="text-xs font-bold text-[#1D1D1F] dark:text-white truncate">${catIcon} ${esc(e.titel || '')}</span>
+                        ${telLabel ? `<span class="text-[10px] text-gray-400">${telLabel}</span>` : ''}
                     </div>
                     <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 truncate">
-                        👤 <strong>${esc(e.afzender || 'Onbekend')}</strong> · ⛪ ${esc(e.gemeente || '')}
+                        👤 <strong>${esc(e.afzender || 'Onbekend')}</strong>${e.detail ? ' · ' + esc(e.detail) : ''} · ⛪ ${esc(e.gemeente || '')}
                     </div>
                 </div>
                 <span class="text-[10px] text-gray-400 font-mono shrink-0">${esc(formatDatumTijd(e.tijdstip))}</span>
@@ -1951,6 +1990,8 @@
         sluitAdminDashboard,
         wisselAdminTab,
         verversActieveAdminTab,
+        invalideerLogboekCache,
+        zetLogboekFilter,
         filterAdminLogboekLijst,
         laadAdminLogboekTab,
         laadAdminStatistiekenTab,

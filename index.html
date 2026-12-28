@@ -2332,8 +2332,13 @@
 
                 <div id="adminTabPanel_logboek" class="hidden space-y-3">
                     <div class="flex items-center gap-2">
-                        <input id="adminLogboekZoek" type="text" oninput="window.AuthAdmin?.filterAdminLogboekLijst()" placeholder="Zoek op lied, persoon of gemeente..." class="flex-1 bg-white dark:bg-[#242426] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs outline-none focus:border-[#007AFF]"/>
+                        <input id="adminLogboekZoek" type="text" oninput="window.AuthAdmin?.filterAdminLogboekLijst()" placeholder="Zoek op lied, archief, persoon of gemeente..." class="flex-1 bg-white dark:bg-[#242426] dark:text-white border border-gray-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs outline-none focus:border-[#007AFF]"/>
                         <button type="button" onclick="window.AuthAdmin?.laadAdminLogboekTab(true)" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-white dark:bg-[#242426] border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-200 hover:bg-gray-50 cursor-pointer" title="Logboek opnieuw ophalen">↻</button>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button type="button" id="adminLogFilter_alle" onclick="window.AuthAdmin?.zetLogboekFilter('alle')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#007AFF] text-white cursor-pointer">Alle</button>
+                        <button type="button" id="adminLogFilter_bewerkt" onclick="window.AuthAdmin?.zetLogboekFilter('bewerkt')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-[#242426] border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 cursor-pointer">➕ Nieuw / gewijzigd</button>
+                        <button type="button" id="adminLogFilter_verwijderd" onclick="window.AuthAdmin?.zetLogboekFilter('verwijderd')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-[#242426] border border-gray-200 dark:border-white/10 text-red-600 dark:text-red-400 cursor-pointer">🗑️ Verwijderd</button>
                     </div>
                     <div id="adminLogboekLijst" class="space-y-2"></div>
                 </div>
@@ -9504,6 +9509,14 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                     } catch (e) {}
                 }
                 await doc.ref.delete().catch(() => {});
+                if (typeof window.logBibliotheekActiviteit === 'function') {
+                    window.logBibliotheekActiviteit(
+                        `Archief: ${titelRegel}${d.voorganger ? ' (' + d.voorganger + ')' : ''}`,
+                        'verwijderd',
+                        aantal,
+                        { categorie: 'archief', detail: 'uit archief verwijderd' }
+                    );
+                }
                 laadArchiefLijst();
             };
             lijst.appendChild(rij);
@@ -9592,6 +9605,14 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         });
         if (!akkoord) return;
         await Promise.all(dubs.map(({ doc }) => doc.ref.delete().catch(() => {})));
+        if (typeof window.logBibliotheekActiviteit === 'function') {
+            window.logBibliotheekActiviteit(
+                `Archief: ${dubs.length} dubbele kladjes opgeruimd`,
+                'verwijderd',
+                dubs.length,
+                { categorie: 'archief', detail: 'dubbelen opgeruimd' }
+            );
+        }
         window.toonToast(`🧹 ${dubs.length} dubbele kladjes opgeruimd!`, 'success');
         laadArchiefLijst();
     };
@@ -10958,8 +10979,8 @@ Bijbelliederen`;
         } catch (e) { devId = 'Apparaat'; }
 
         let naam = '';
-        if (window._actieveAccount && window._actieveAccount.displayName) {
-            naam = String(window._actieveAccount.displayName).trim();
+        if (window._actieveAccount && (window._actieveAccount.customName || window._actieveAccount.displayName)) {
+            naam = String(window._actieveAccount.customName || window._actieveAccount.displayName).trim();
         } else {
             try { naam = (localStorage.getItem('kerkapp_gebruiker_naam') || '').trim(); } catch (e) {}
         }
@@ -10976,7 +10997,7 @@ Bijbelliederen`;
         if (lbl) lbl.textContent = window.getBeamerAfzenderLabel();
     };
 
-    window.logBibliotheekActiviteit = async function(titel, actie, verzenAantal) {
+    window.logBibliotheekActiviteit = async function(titel, actie, verzenAantal, extra = null) {
         if (!titel || titel.startsWith('__') || titel.startsWith('_') || typeof db === 'undefined' || !db) return;
         try {
             if (typeof authKlaar !== 'undefined') await authKlaar;
@@ -10985,6 +11006,8 @@ Bijbelliederen`;
                 titel: String(titel).slice(0, 120),
                 actie: actie || 'nieuw',
                 verzenAantal: verzenAantal || 0,
+                categorie: (extra && extra.categorie) ? String(extra.categorie) : 'lied',
+                detail: (extra && extra.detail) ? String(extra.detail).slice(0, 80) : '',
                 gemeente,
                 afzender: window.getBeamerAfzenderLabel(),
                 tijdstip: Date.now()
@@ -10992,8 +11015,11 @@ Bijbelliederen`;
             const ref = db.collection('liturgieen').doc('sys_bibliotheek_log');
             const snap = await ref.get();
             const bestaand = (snap.exists && Array.isArray(snap.data()?.entries)) ? snap.data().entries : [];
-            const bijgewerkt = [entry, ...bestaand].slice(0, 100);
+            const bijgewerkt = [entry, ...bestaand].slice(0, 150);
             await ref.set({ bron: 'systeem_log', entries: bijgewerkt, bijgewerktOp: Date.now() }, { merge: true });
+            if (window.AuthAdmin && typeof window.AuthAdmin.invalideerLogboekCache === 'function') {
+                window.AuthAdmin.invalideerLogboekCache();
+            }
         } catch (e) {}
     };
 
@@ -17139,7 +17165,7 @@ Antwoord UITSLUITEND in valide JSON:
         }
 
         if (oudeTitel && oudeTitel !== nieuweTitel) {
-            await window.verwijderLiedUitCloud(oudeTitel);
+            await window.verwijderLiedUitCloud(oudeTitel, `hernoemd naar ${nieuweTitel}`);
         }
 
         await slaLiedOpInCloud(nieuweTitel, nieuweTekst);
@@ -17172,9 +17198,14 @@ Antwoord UITSLUITEND in valide JSON:
         window.renderLiederenBeheerLijst();
     };
 
-    window.verwijderLiedUitCloud = async function(titel) {
+    window.verwijderLiedUitCloud = async function(titel, detailReden = '') {
         if (!titel) return;
+        let oudeVerzenAantal = 0;
         if (window.liederenDatabase) {
+            const oudeTekst = window.liederenDatabase[titel];
+            if (typeof oudeTekst === 'string' && oudeTekst.trim()) {
+                oudeVerzenAantal = oudeTekst.split(/\n[ \t]*\n/).filter(v => v.trim()).length;
+            }
             delete window.liederenDatabase[titel];
             Object.keys(window.liederenDatabase).forEach(k => {
                 const m = k.match(/^(.+?)\s+vers\s+\d+$/i);
@@ -17195,6 +17226,13 @@ Antwoord UITSLUITEND in valide JSON:
             });
         } catch(e) {
             console.warn("Lied verwijderen uit Worker mislukt:", e);
+        }
+
+        if (typeof window.logBibliotheekActiviteit === 'function' && !titel.startsWith('__') && !titel.startsWith('_')) {
+            window.logBibliotheekActiviteit(titel, 'verwijderd', oudeVerzenAantal, {
+                categorie: 'lied',
+                detail: detailReden || 'uit bibliotheek verwijderd'
+            });
         }
 
         if (typeof bouwZoekLijst === 'function') bouwZoekLijst();
