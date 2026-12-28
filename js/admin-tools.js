@@ -56,7 +56,14 @@
     }
 
     function getAfzender() {
-        if (global._actieveAccount && global._actieveAccount.displayName) return global._actieveAccount.displayName;
+        if (global.AuthAdmin && typeof global.AuthAdmin.getAfzenderNaam === 'function') {
+            const naam = global.AuthAdmin.getAfzenderNaam();
+            if (naam) return naam;
+        }
+        if (global._actieveAccount) {
+            const naam = (global._actieveAccount.customName || global._actieveAccount.displayName || '').trim();
+            if (naam) return naam;
+        }
         return 'Beheerder';
     }
 
@@ -814,6 +821,25 @@
         }
     }
 
+    function haalZichtbareAiScanLijst() {
+        if (!_aiScanResultaten || !Array.isArray(_aiScanResultaten.bevindingen)) return [];
+        return _aiScanAlleenHoog
+            ? _aiScanResultaten.bevindingen.filter(b => b.ernst === 'hoog')
+            : _aiScanResultaten.bevindingen;
+    }
+
+    async function markeerLiedAlsGeverifieerdOpIndex(idx) {
+        const item = haalZichtbareAiScanLijst()[idx];
+        if (!item) return;
+        await markeerLiedAlsGeverifieerd(item.titel);
+    }
+
+    async function verwijderVerdachtLiedOpIndex(idx) {
+        const item = haalZichtbareAiScanLijst()[idx];
+        if (!item) return;
+        await verwijderVerdachtLiedUitScanner(item.titel);
+    }
+
     async function verwijderVerdachtLiedUitScanner(titel) {
         if (!isAdmin() || !titel) return;
         if (typeof global.vraagBevestiging === 'function') {
@@ -826,13 +852,20 @@
             });
             if (!ok) return;
         }
+        let cloudOk = true;
         if (typeof global.verwijderLiedUitCloud === 'function') {
-            await global.verwijderLiedUitCloud(titel, 'verwijderd via AI-scanner');
+            const res = await global.verwijderLiedUitCloud(titel, 'verwijderd via AI-scanner');
+            if (res === false) cloudOk = false;
         }
         _aiScanResultaten = scanBibliotheekOpAiLiederen();
         tekenAiScannerUI();
         if (typeof global.toonToast === 'function') {
-            global.toonToast(`🗑️ "${titel}" verwijderd uit de cloud-bibliotheek.`, 'info');
+            global.toonToast(
+                cloudOk
+                    ? `🗑️ "${titel}" verwijderd uit de cloud-bibliotheek.`
+                    : `⚠️ "${titel}" lokaal verwijderd, maar de cloud kon niet worden bereikt. Probeer later nog eens.`,
+                cloudOk ? 'info' : 'warning'
+            );
         }
     }
 
@@ -875,7 +908,6 @@
                 : `<span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">🟠 Controleer</span>`;
             const redenTags = b.redenen.map(r => `<span class="px-1.5 py-0.5 rounded-md text-[9px] font-semibold bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300">${esc(r)}</span>`).join('');
             const bronUrl = bouwBronZoekUrl(b.titel);
-            const jsTitel = esc(b.titel).replace(/'/g, '&#39;');
             return `
                 <div class="p-3 rounded-xl bg-[#F5F5F7] dark:bg-[#2C2C2E] border ${isHoog ? 'border-red-200/80 dark:border-red-900/50' : 'border-gray-200/80 dark:border-white/10'} space-y-2">
                     <div class="flex flex-wrap items-start justify-between gap-2">
@@ -893,8 +925,8 @@
                         <button type="button" onclick="window.AdminTools?.toggleAiScanTekst(${idx})" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-white dark:bg-white/10 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-white/10 hover:bg-gray-50 cursor-pointer">👁️ Bekijk tekst</button>
                         <a href="${esc(bronUrl)}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/40 hover:bg-purple-100">🔗 Bron zoeken ↗</a>
                         <button type="button" onclick="window.AdminTools?.toggleAiScanVervangBox(${idx})" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-[#007AFF] hover:bg-blue-600 text-white cursor-pointer">✏️ Vervang</button>
-                        <button type="button" onclick="window.AdminTools?.markeerLiedAlsGeverifieerd('${jsTitel}')" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40 hover:bg-emerald-100 cursor-pointer">✓ Klopt</button>
-                        <button type="button" onclick="window.AdminTools?.verwijderVerdachtLiedUitScanner('${jsTitel}')" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200/70 dark:border-red-900/40 hover:bg-red-100 cursor-pointer">🗑️ Verwijder</button>
+                        <button type="button" onclick="window.AdminTools?.markeerLiedAlsGeverifieerdOpIndex(${idx})" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40 hover:bg-emerald-100 cursor-pointer">✓ Klopt</button>
+                        <button type="button" onclick="window.AdminTools?.verwijderVerdachtLiedOpIndex(${idx})" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200/70 dark:border-red-900/40 hover:bg-red-100 cursor-pointer">🗑️ Verwijder</button>
                     </div>
                     <pre id="aiScanPreview_${idx}" class="hidden p-2.5 rounded-lg bg-white dark:bg-[#1C1C1E] border border-gray-200 dark:border-white/10 text-[11px] text-gray-700 dark:text-gray-200 whitespace-pre-wrap font-sans max-h-48 overflow-y-auto">${esc(b.volledigeTekst)}</pre>
                     <div id="aiScanVervangBox_${idx}" class="hidden space-y-2 pt-1">
@@ -1071,8 +1103,10 @@
         toggleAiScanTekst,
         toggleAiScanVervangBox,
         markeerLiedAlsGeverifieerd,
+        markeerLiedAlsGeverifieerdOpIndex,
         slaVervangenLiedUitScannerOp,
         verwijderVerdachtLiedUitScanner,
+        verwijderVerdachtLiedOpIndex,
         renderAdminToolsTab,
         getState: () => _state
     };

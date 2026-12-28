@@ -35,8 +35,13 @@
     }
 
     function getAfzender() {
-        if (global._actieveAccount && global._actieveAccount.displayName) {
-            return global._actieveAccount.displayName;
+        if (global.AuthAdmin && typeof global.AuthAdmin.getAfzenderNaam === 'function') {
+            const naam = global.AuthAdmin.getAfzenderNaam();
+            if (naam) return naam;
+        }
+        if (global._actieveAccount) {
+            const naam = (global._actieveAccount.customName || global._actieveAccount.displayName || '').trim();
+            if (naam) return naam;
         }
         if (typeof global.getBeamerAfzenderLabel === 'function') {
             return global.getBeamerAfzenderLabel();

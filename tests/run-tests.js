@@ -999,5 +999,38 @@ test('Rustige ouderenvriendelijke Basis-rondleiding (5 stappen standaard + schak
     assert.ok(html.includes('liturgie@cgkmaassluis.nl') && html.includes('je kunt niets kapotmaken'), 'Geruststellende taal en up-to-date export-uitleg ontbreken in Basis-rondleiding');
 });
 
+test('Audit-fixes: AI-scanner apostrof-veilig, Preflight op mail, gemeente-archief reset, spatiebalk, customName & cloud-delete status', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const toolsJs = fs.readFileSync(path.join(ROOT, 'js', 'admin-tools.js'), 'utf8');
+    const breinJs = fs.readFileSync(path.join(ROOT, 'js', 'leer-brein.js'), 'utf8');
+    const authJs = fs.readFileSync(path.join(ROOT, 'js', 'auth-admin.js'), 'utf8');
+
+    // 1. AI-scanner gebruikt numerieke index i.p.v. string-interpolatie met &#39;
+    assert.ok(toolsJs.includes('markeerLiedAlsGeverifieerdOpIndex(${idx})') && toolsJs.includes('verwijderVerdachtLiedOpIndex(${idx})'), 'AI-scanner moet veilige numerieke index gebruiken bij apostrof-titels');
+    assert.ok(!toolsJs.includes("replace(/'/g, '&#39;')\n") && !toolsJs.includes('const jsTitel'), 'Onveilige jsTitel met &#39; mag niet meer in admin-tools.js staan');
+
+    // 2. Mail-export draait Preflight-controle (tenzij expliciet bevestigd vanuit Preflight-modal)
+    assert.ok(html.includes('if (!_exportKeuzeNegeerPreflight && typeof window.voerPreflightControleUit'), 'Mail-export mist Preflight-controle');
+    assert.ok(html.includes('openExportKeuzeModal({ negeerPreflight: true })'), 'Preflight-modal Mail-knop moet export-keuze pop-up openen');
+    assert.ok(!html.includes("|| 'sempjons@gmail.com'"), 'Oude fallback sempjons@gmail.com moet vervangen zijn door KERK_LITURGIE_EMAIL');
+
+    // 3. Gemeentewissel reset actiefArchiefDocId
+    assert.ok(html.includes("if (gekozen !== vorige)") && html.includes("localStorage.removeItem('actiefArchiefDocId')"), 'Gemeentewissel moet actiefArchiefDocId resetten');
+
+    // 4. Rondleiding spatiebalk gebruikt ' ' i.p.v. 'Space'
+    assert.ok(!html.includes("e.key === 'Space'") && html.includes("e.key === ' ' && !isInteractief"), 'Rondleiding spatiebalk moet e.key === \" \" checken');
+
+    // 5. customName consistent in AdminTools, LeerBrein, AuthAdmin en slaLiturgieOp
+    assert.ok(toolsJs.includes('global.AuthAdmin.getAfzenderNaam()'), 'AdminTools.getAfzender mist customName/getAfzenderNaam');
+    assert.ok(breinJs.includes('global.AuthAdmin.getAfzenderNaam()'), 'LeerBrein.getAfzender mist customName/getAfzenderNaam');
+    assert.ok(authJs.includes('getGebruikerWeergaveNaam(profiel)'), 'AuthAdmin header/log mist getGebruikerWeergaveNaam');
+
+    // 6. Handmatig hernoemen in Plak Liturgie Stap 2 wist oude _nummerMismatch
+    assert.ok(html.includes("item.type = nieuwType;\n        item._nummerMismatch = null;"), 'slaImportItemBewerkingOp moet _nummerMismatch resetten');
+
+    // 7. verwijderLiedUitCloud geeft cloudOk boolean terug
+    assert.ok(html.includes('if (!res.ok) cloudOk = false;') && html.includes('return cloudOk;'), 'verwijderLiedUitCloud moet cloudOk status retourneren');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);

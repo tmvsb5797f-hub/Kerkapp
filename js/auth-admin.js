@@ -585,7 +585,8 @@
         });
 
         // 2. Account pill (desktop + mobiel)
-        const voornaam = profiel ? (profiel.displayName || profiel.email || 'Account').split(/\s+/)[0] : '';
+        const zichtbareNaam = profiel ? (getGebruikerWeergaveNaam(profiel) || profiel.displayName || profiel.email || 'Account') : '';
+        const voornaam = zichtbareNaam ? zichtbareNaam.split(/\s+/)[0] : '';
         ['accountPillDesktop', 'accountPillMobile'].forEach(id => {
             const pill = document.getElementById(id);
             if (!pill) return;
@@ -615,10 +616,11 @@
             mobIcon.textContent = profiel && profiel.isTrustedDevice ? '🖥️' : '👤';
         }
 
-        // Synchroniseer accountnaam naar bibliotheek-logboek
-        if (profiel && profiel.displayName) {
+        // Synchroniseer accountnaam naar bibliotheek-logboek (gebruik ingestelde customName indien aanwezig)
+        const logNaam = profiel ? (getGebruikerWeergaveNaam(profiel) || profiel.displayName || '') : '';
+        if (logNaam) {
             try {
-                localStorage.setItem('kerkapp_gebruiker_naam', profiel.displayName);
+                localStorage.setItem('kerkapp_gebruiker_naam', logNaam);
             } catch (e) {}
         }
     }
@@ -1222,7 +1224,7 @@
         const nieuw = {
             ...huidig,
             ...updates,
-            gewijzigdDoor: _actiefProfiel.displayName || _actiefProfiel.email || 'Beheerder',
+            gewijzigdDoor: getGebruikerWeergaveNaam(_actiefProfiel) || _actiefProfiel.displayName || _actiefProfiel.email || 'Beheerder',
             gewijzigdOp: Date.now()
         };
 
@@ -1833,7 +1835,7 @@
         const avatarEl = document.getElementById('accountMenuAvatar');
         const adminBtn = document.getElementById('accountMenuAdminBtn');
 
-        if (naamEl) naamEl.textContent = _actiefProfiel.displayName || 'Gebruiker';
+        if (naamEl) naamEl.textContent = getGebruikerWeergaveNaam(_actiefProfiel) || _actiefProfiel.displayName || 'Gebruiker';
         if (emailEl) emailEl.textContent = _actiefProfiel.email || '';
         if (rolEl) {
             rolEl.textContent = _actiefProfiel.isTrustedDevice

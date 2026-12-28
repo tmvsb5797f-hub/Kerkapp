@@ -8610,8 +8610,16 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
     };
 
     window.bevestigGemeenteKeuze = function() {
+        const vorige = (typeof window.getActieveGemeente === 'function') ? window.getActieveGemeente() : STANDAARD_GEMEENTE;
         const gekozen = tijdelijkeGeselecteerdeGemeente || STANDAARD_GEMEENTE;
         localStorage.setItem('actieveGemeente', gekozen);
+        if (gekozen !== vorige) {
+            // Reset actief Archief-ID zodat auto-save nooit een bestaande dienst van de vorige gemeente overschrijft
+            if (typeof actiefArchiefDocId !== 'undefined') actiefArchiefDocId = null;
+            if (typeof _laatsteArchiefHash !== 'undefined') _laatsteArchiefHash = '';
+            try { localStorage.removeItem('actiefArchiefDocId'); } catch (e) {}
+            if (typeof updateAutoArchiefStatus === 'function') updateAutoArchiefStatus("Klaar");
+        }
         updateGemeenteUI(gekozen);
         sluitGemeenteModal();
         window.toonToast(`Actieve gemeente: ${gekozen}`, "success");
@@ -9317,7 +9325,8 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
             : ((typeof genereerStandaardZangLijst === 'function') ? genereerStandaardZangLijst('afkorting') : []);
         const welkomToonQr = (typeof meeleesAan === 'function') ? meeleesAan() : true;
         const actieveTikkie = (typeof window.getActieveWeekTikkie === 'function') ? window.getActieveWeekTikkie() : null;
-        const bewerkerNaam = (window._actieveAccount && window._actieveAccount.displayName)
+        const bewerkerNaam = (window.AuthAdmin && typeof window.AuthAdmin.getAfzenderNaam === 'function' && window.AuthAdmin.getAfzenderNaam())
+            || (window._actieveAccount && (window._actieveAccount.customName || window._actieveAccount.displayName))
             || (typeof window.getBeamerAfzenderLabel === 'function' ? window.getBeamerAfzenderLabel() : '');
 
         const opmaakInstellingen = {
@@ -14175,8 +14184,10 @@ Bijbelliederen`;
     document.addEventListener('keydown', (e) => {
         const modal = document.getElementById('uitlegModal');
         if (!modal || modal.classList.contains('hidden')) return;
+        const actTag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
+        const isInteractief = actTag === 'BUTTON' || actTag === 'INPUT' || actTag === 'TEXTAREA' || actTag === 'SELECT' || actTag === 'A';
         if (e.key === 'Escape') { e.preventDefault(); sluitUitleg(); }
-        else if (e.key === 'ArrowRight' || e.key === 'Space') { e.preventDefault(); uitlegVolgende(); }
+        else if (e.key === 'ArrowRight' || (e.key === ' ' && !isInteractief)) { e.preventDefault(); uitlegVolgende(); }
         else if (e.key === 'ArrowLeft') { e.preventDefault(); uitlegVorige(); }
     });
 
@@ -15537,6 +15548,8 @@ ${veiligeTekst}
         if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Zoeken...'; }
 
         item.type = nieuwType;
+        item._nummerMismatch = null;
+        item._ruweMismatchTekst = '';
 
         if (nieuwType === 'Zang') {
             const geexp = (typeof window.expandeerLiedAfkorting === 'function')
@@ -17414,13 +17427,16 @@ Antwoord UITSLUITEND in valide JSON:
             } catch(e) {}
         }
 
+        let cloudOk = true;
         try {
-            await fetch(DATA_URL + "/liederen?action=delete", {
+            const res = await fetch(DATA_URL + "/liederen?action=delete", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ action: "delete", id: titel })
             });
+            if (!res.ok) cloudOk = false;
         } catch(e) {
+            cloudOk = false;
             console.warn("Lied verwijderen uit Worker mislukt:", e);
         }
 
@@ -17432,6 +17448,7 @@ Antwoord UITSLUITEND in valide JSON:
         }
 
         if (typeof bouwZoekLijst === 'function') bouwZoekLijst();
+        return cloudOk;
     };
 
     window.voegLiedUitBeheerToeAanLiturgie = function(titel) {
@@ -21701,11 +21718,14 @@ window.slaLiturgieEmailOp = function(email) {
     }
 };
 
-window.openExportKeuzeModal = function() {
+let _exportKeuzeNegeerPreflight = false;
+
+window.openExportKeuzeModal = function(opties = null) {
     if (!liturgieVolgorde || liturgieVolgorde.length === 0) {
         window.toonToast("Voeg eerst een item toe aan de volgorde.", "error");
         return;
     }
+    _exportKeuzeNegeerPreflight = Boolean(opties && opties.negeerPreflight);
     const modal = document.getElementById('exportKeuzeModal');
     if (!modal) {
         window.maakPowerPoint();
@@ -21772,6 +21792,19 @@ window.exportKeuzeDownload = function() {
 };
 
 window.exportKeuzeVerstuurNaarKerk = async function() {
+    if (!_exportKeuzeNegeerPreflight && typeof window.voerPreflightControleUit === 'function') {
+        const report = window.voerPreflightControleUit();
+        if (report && report.heeftFouten) {
+            window.sluitExportKeuzeModal();
+            if (typeof window.openPreflightModal === 'function') {
+                window.openPreflightModal(report);
+            }
+            window.toonToast("⚠️ Los eerst de foutmeldingen op (of kies in de controle voor toch mailen).", "warning");
+            return;
+        }
+    }
+    _exportKeuzeNegeerPreflight = false;
+
     const profiel = (window.AuthAdmin && typeof window.AuthAdmin.getActiefProfiel === 'function')
         ? window.AuthAdmin.getActiefProfiel()
         : (window._actieveAccount || null);
@@ -21970,12 +22003,12 @@ ${afzenderNaam}`;
 
 // Initialiseer opgeslagen instellingen bij laden
 document.addEventListener('DOMContentLoaded', () => {
-    const opgeslagenEmail = localStorage.getItem('liturgieBestemmingEmail') || 'sempjons@gmail.com';
+    const opgeslagenEmail = localStorage.getItem('liturgieBestemmingEmail') || KERK_LITURGIE_EMAIL;
     const emailInput = document.getElementById('liturgieMijnEmailInput');
     if (emailInput) emailInput.value = opgeslagenEmail;
 
     const preflightLabel = document.getElementById('preflightMailBtnLabel');
-    if (preflightLabel) preflightLabel.textContent = `Mail naar ${opgeslagenEmail}`;
+    if (preflightLabel) preflightLabel.textContent = `Mail naar ${KERK_LITURGIE_EMAIL}`;
 });
 
 // --- FEEDBACK POPUP NA EXPORT ---
@@ -23567,7 +23600,7 @@ window.verstuurExportFeedback = async function() {
                 ← Terug naar Liturgie
             </button>
             <div class="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto justify-end">
-                <button type="button" id="preflightMailBtn" onclick="sluitPreflightModal(); stuurLiturgieNaarMij();" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold transition-all active:scale-95 shadow-md flex items-center justify-center gap-1.5" title="Genereer de PowerPoint en mail deze naar je ingestelde adres">
+                <button type="button" id="preflightMailBtn" onclick="sluitPreflightModal(); openExportKeuzeModal({ negeerPreflight: true });" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold transition-all active:scale-95 shadow-md flex items-center justify-center gap-1.5" title="Open het verzendvenster om de PowerPoint met opmerking naar liturgie@cgkmaassluis.nl te mailen">
                     <span>📧</span>
                     <span id="preflightMailBtnLabel">Mail liturgie</span>
                 </button>
