@@ -754,15 +754,16 @@ test('Zelflerend Brein (js/leer-brein.js): leerregels, 👍/👎 feedback, Stap-
     assert.strictEqual(liederenEngine.expandeerLiedAfkorting('Weerklank Pw 75'), 'Weerklank Psalm 75');
 });
 
-test('Archief-upgrade: datum+voorganger scheiding, ook zonder datum opslaan, opmaak/posities/Tikkie, zoekbalk en automatische nieuwe QR op latere dag', () => {
+test('Archief-upgrade: stabiel Archief-ID (geen dubbele kladjes), ook zonder datum opslaan, opmaak/posities/Tikkie, zoekbalk, opruimen en automatische nieuwe QR op latere dag', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     assert.ok(html.includes('id="archiefZoekInput"') && html.includes('window.filterArchiefLijst = function()'), 'Zoekbalk in archief-modal ontbreekt');
-    assert.ok(html.includes('function maakDienstSleutel(datumStr, voorgangerStr)') && html.includes('voorgangerVeranderd'), 'Ochtend/middag scheiding op datum+voorganger ontbreekt');
+    assert.ok(html.includes('function maakDienstSleutel(datumStr, voorgangerStr)') && html.includes('window.startNieuweArchiefDienst = async function()'), 'Stabiel Archief-ID en Nieuwe dienst knop ontbreken');
+    assert.strictEqual(html.includes('if (actiefArchiefDocId && (datumVeranderd || voorgangerVeranderd || hadDatumNuLeeg))'), false, 'slaLiturgieOp mag tijdens bewerken nooit zomaar een tweede Archief-ID aanmaken');
     assert.strictEqual(html.includes('if (stil && !datum && !voorganger)'), false, 'Liturgie zonder datum moet ook gewoon opgeslagen worden');
     assert.ok(html.includes('opmaak: opmaakInstellingen') && html.includes('window.slaLiturgieOp(true, { geexporteerd: true })'), 'Dienst-opmaak of geëxporteerd-markering ontbreekt');
     assert.ok(html.includes('const isVanEerdereDag = Boolean(opDagIso && opDagIso !== vandaagIso);') && html.includes('tikkieQrVernieuwd = true'), 'Automatische nieuwe Meelees-QR en Collecte-QR bij terughalen op latere dag ontbreken');
     assert.ok(html.includes('const naarLokaleDag = (dt)') && html.includes('updateSlideAlignKnoppenUI()'), 'Lokale kalenderdag en align-knop sync bij archief-herstel ontbreken');
-    assert.ok(html.includes('const voorgangerGewijzigd = Boolean(opgArchiefVoorganger'), 'maakMeeleesLink moet ook scheiden bij andere voorganger');
+    assert.ok(html.includes('window.ruimDubbeleArchiefDienstenOp = async function()') && html.includes('● Nu geopend'), 'Dubbele kladjes opruimen en actieve dienst badge ontbreken');
     const authJs = fs.readFileSync(path.join(ROOT, 'js', 'auth-admin.js'), 'utf8');
     assert.ok(authJs.includes("gecached && gecached.uid === user.uid && gecached.status === 'approved'"), 'Offline Google-sessie moet behouden blijven bij Firestore-netwerkfout');
 });
@@ -931,6 +932,31 @@ test('OBS-livestream PowerPoint-verbeteringen: OBS-veilige QR (#0F2942), bredere
     assert.ok(html.includes('voorkomLiedRegelWrap: true'), 'Zang-dia fitter moet losse omgebroken weeswoorden met 1-3pt micro-fit voorkomen');
     assert.ok(html.includes('const breedteFs = maxRegelLen > 0') && html.includes('const midTextW = 2.68'), 'Welkomstdia zanglijst moet automatisch op regelbreedte fitten om losse afgebroken verscijfers te voorkomen');
     assert.ok(html.includes('const diaTitel = "Collecte";'), 'Collecte-titel linksboven voor de beameraar moet behouden blijven');
+});
+
+test('Slimme liednummer-check (controleerLiedNummerMismatch): voorkomt dat lied 344 onder lied 555 wordt opgeslagen', () => {
+    const mis = liturgieImport.controleerLiedNummerMismatch('344:1\nLooft de Heer\n\n344:2\nAlle volken', 'Weerklank Lied 555');
+    assert.strictEqual(mis.status, 'mismatch');
+    assert.strictEqual(mis.verwachtNr, '555');
+    assert.strictEqual(mis.primairGevondenNr, '344');
+    assert.strictEqual(mis.voorgesteldTitel, 'Weerklank Lied 344');
+
+    const misKop = liturgieImport.controleerLiedNummerMismatch('Weerklank 344\n1.\nLooft de Heer', 'Weerklank Lied 555');
+    assert.strictEqual(misKop.status, 'mismatch');
+    assert.strictEqual(misKop.primairGevondenNr, '344');
+
+    const okMatch = liturgieImport.controleerLiedNummerMismatch('555:1\nGoed lied\n\n555:2\nTweede vers', 'Weerklank Lied 555');
+    assert.strictEqual(okMatch.status, 'ok');
+
+    const multi = liturgieImport.controleerLiedNummerMismatch('344:1\nAnder lied\n\n555:1\nJuiste lied', 'Weerklank Lied 555');
+    assert.strictEqual(multi.status, 'multi_filtered');
+
+    const gewoon = liturgieImport.controleerLiedNummerMismatch('1.\nEerste couplet\n\n2.\nTweede couplet', 'Weerklank Lied 555');
+    assert.strictEqual(gewoon.status, 'ok');
+
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert.ok(html.includes('window.slaInlineMismatchAlsJuisteLiedOp') && html.includes('window.verplaatsInlineTekstNaarItem'), 'Slimme mismatch-acties in Plak Liturgie Stap 2 ontbreken');
+    assert.ok(html.includes('window.slaOntbrekendMismatchAlsJuisteLiedOp') && html.includes('window.verplaatsOntbrekendTekst'), 'Slimme mismatch-acties in Ontbrekende Liederen pop-up ontbreken');
 });
 
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);

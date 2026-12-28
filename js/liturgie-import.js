@@ -440,12 +440,67 @@
         return songs;
     }
 
+    /**
+     * Controleert of een geplakte liedtekst (bijv. van Liedbundels Online: "344:1 ...")
+     * overeenkomt met het doel-liednummer (bijv. "Weerklank Lied 555").
+     * Voorkomt dat per ongeluk de tekst van lied 344 onder lied 555 wordt opgeslagen.
+     */
+    function controleerLiedNummerMismatch(ruweTekst, doelTitel) {
+        const titel = String(doelTitel || '').trim();
+        const tekst = String(ruweTekst || '').trim();
+        const doelMatch = titel.match(/\b(\d+[a-zA-Z]?)\b/);
+        const verwachtNr = doelMatch ? doelMatch[1] : null;
+        if (!verwachtNr || !tekst) {
+            return { status: 'ok', verwachtNr, gevondenNummers: [] };
+        }
+
+        const gevondenSet = new Set();
+        // 1. Check Liedbundels Online / "344:1" headers via parseBulkLiederenTekst
+        const bulkSongs = parseBulkLiederenTekst(tekst);
+        Object.keys(bulkSongs).forEach(k => {
+            if (/\d/.test(k)) gevondenSet.add(k.trim());
+        });
+
+        // 2. Check losse bundel-kopregels op het begin van een regel (bijv. "Weerklank 344", "Psalm 344", "Lied 344")
+        const kopRe = /^(?:(?:DNP\s*)?(?:Psalm(?:en)?|Ps\.?|Weerklank(?:\s+(?:Lied|Psalm))?|WK|LW|PW|Op\s+Toonhoogte|OTH|Opwekking(?:\s+Lied)?|Opw\.?|Liedboek|LB|Lied|Gezang|Gez\.?|Hemelhoog|HH|ELB?|JdH)\s+)(\d+[a-zA-Z]?)(?:\b|\s*[:\-–—])/i;
+        tekst.split(/\r?\n/).forEach(regel => {
+            const m = regel.trim().match(kopRe);
+            if (m && m[1]) gevondenSet.add(m[1].trim());
+        });
+
+        const gevondenNummers = Array.from(gevondenSet);
+        if (gevondenNummers.length === 0) {
+            return { status: 'ok', verwachtNr, gevondenNummers: [] };
+        }
+
+        const verwachtLower = verwachtNr.toLowerCase();
+        const bevatVerwacht = gevondenNummers.some(n => n.toLowerCase() === verwachtLower);
+        if (bevatVerwacht) {
+            return {
+                status: gevondenNummers.length > 1 ? 'multi_filtered' : 'ok',
+                verwachtNr,
+                gevondenNummers
+            };
+        }
+
+        const primairGevondenNr = gevondenNummers[0];
+        const voorgesteldTitel = titel.replace(new RegExp(`\\b${verwachtNr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`), primairGevondenNr);
+        return {
+            status: 'mismatch',
+            verwachtNr,
+            gevondenNummers,
+            primairGevondenNr,
+            voorgesteldTitel
+        };
+    }
+
     const api = {
         filterPastoraleGevoeligeGegevens,
         parseJsonArraySafe,
         parseLiturgieLokaal,
         normaliseerLiedTekstKopjes,
-        parseBulkLiederenTekst
+        parseBulkLiederenTekst,
+        controleerLiedNummerMismatch
     };
 
     if (typeof module !== 'undefined' && module.exports) {

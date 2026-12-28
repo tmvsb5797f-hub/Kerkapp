@@ -2857,7 +2857,13 @@
             </button>
         </div>
         <div class="p-4 sm:p-5 overflow-y-auto space-y-3">
-            <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">Opgeslagen liturgieën inclusief opmaak, posities, welkomstdia en Tikkie. Bij laden op een latere dag worden QR-codes automatisch vernieuwd.</p>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <p class="text-[11px] text-gray-500 dark:text-gray-400 leading-snug flex-1 min-w-[180px]">Eén stabiel Archief-ID per dienst: je wijzigingen blijven netjes bij elkaar zonder dubbele kopieën.</p>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="archiefRuimDubbelenBtn" onclick="window.ruimDubbeleArchiefDienstenOp && window.ruimDubbeleArchiefDienstenOp()" class="hidden px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50 hover:bg-amber-100 transition-colors cursor-pointer">🧹 Dubbelen</button>
+                    <button type="button" onclick="window.startNieuweArchiefDienst && window.startNieuweArchiefDienst()" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-[#007AFF] hover:bg-blue-600 text-white shadow-xs active:scale-95 transition-all cursor-pointer" title="Start een nieuwe dienst met een eigen uniek Archief-ID">➕ Nieuwe dienst</button>
+                </div>
+            </div>
             <div class="relative">
                 <input id="archiefZoekInput" type="text" oninput="window.filterArchiefLijst && window.filterArchiefLijst()" placeholder="Zoek op datum, voorganger of lied..." class="w-full bg-[#F5F5F7] dark:bg-[#2C2C2E] dark:text-white border border-gray-200/80 dark:border-white/10 rounded-xl pl-8 pr-3 py-2 text-xs outline-none focus:border-[#007AFF]"/>
                 <span class="absolute left-2.5 top-2 text-gray-400 text-xs pointer-events-none">🔍</span>
@@ -6523,18 +6529,9 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         const metaKey = `actieveMeeleesMeta_${slug}`;
         let docId = null;
 
-        // Als de dienstdatum of voorganger is veranderd t.o.v. het huidige archief-ID: maak eerst een nieuw ID aan
-        // zodat ochtend-/middagdienst en PowerPoint QR-codes elkaar nooit overschrijven!
-        const opgArchiefDatum = localStorage.getItem('actiefArchiefDatum') || '';
-        const opgArchiefVoorganger = localStorage.getItem('actiefArchiefVoorganger') || '';
-        const datumGewijzigd = Boolean(opgArchiefDatum && datum && opgArchiefDatum !== datum);
-        const voorgangerGewijzigd = Boolean(opgArchiefVoorganger && voorganger && opgArchiefVoorganger.toLowerCase() !== voorganger.toLowerCase());
-        if (!forceerNieuw && actiefArchiefDocId && (datumGewijzigd || voorgangerGewijzigd)) {
-            forceerNieuw = true;
-        }
-
-        // Als er geforceerd een nieuwe dienst wordt aangemaakt, of er is nog geen archief-ID:
-        // Ken een uniek archief ID toe zodat eerdere PowerPoint QR-codes NOOIT overschreven worden!
+        // Blijf altijd gekoppeld aan het stabiele actieve Archief-ID zolang je aan dezelfde dienst werkt
+        // (voorkomt dubbele archief-items & wisselende QR-codes bij het invullen/verbeteren van datum of voorganger).
+        // Alleen bij forceerNieuw=true (nieuwe dienst / oude dienst op latere dag) wordt een vers ID aangemaakt.
         if (forceerNieuw) {
             try {
                 docId = db.collection("liturgieen").doc().id;
@@ -8394,6 +8391,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         actiefArchiefDocId = nieuwArchiefId;
         try { localStorage.setItem('actiefArchiefDocId', nieuwArchiefId); } catch (e) {}
         try { localStorage.removeItem('actiefArchiefDatum'); } catch (e) {}
+        try { localStorage.removeItem('actiefArchiefVoorganger'); } catch (e) {}
         try { localStorage.removeItem(LITURGIE_OPSLAG_SLEUTEL); } catch (e) {}
         try { localStorage.removeItem('opgeslagenDienstDatum'); } catch (e) {}
         try { localStorage.removeItem('opgeslagenDienstVoorganger'); } catch (e) {}
@@ -8853,6 +8851,21 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         if (typeof window.pushLiturgieUndoState === 'function') {
             window.pushLiturgieUndoState('Dominee-liturgie ingeladen');
         }
+
+        // Geef een nieuw ingeladen dominee-dienst altijd een eigen uniek Archief-ID zodat een eerdere dienst in het archief niet overschreven wordt
+        let nieuwDomineeArchiefId = null;
+        try { nieuwDomineeArchiefId = db.collection("liturgieen").doc().id; } catch (e) { nieuwDomineeArchiefId = 'liturgie_' + Date.now(); }
+        actiefArchiefDocId = nieuwDomineeArchiefId;
+        _laatsteArchiefHash = '';
+        try {
+            localStorage.setItem('actiefArchiefDocId', nieuwDomineeArchiefId);
+            if (d.datum) localStorage.setItem('actiefArchiefDatum', d.datum);
+            else localStorage.removeItem('actiefArchiefDatum');
+            if (d.voorganger) localStorage.setItem('actiefArchiefVoorganger', d.voorganger);
+            else localStorage.removeItem('actiefArchiefVoorganger');
+            const slugDom = (typeof window.getActieveGemeenteSlug === 'function') ? window.getActieveGemeenteSlug() : 'bethel';
+            localStorage.removeItem(`actieveMeeleesMeta_${slugDom}`);
+        } catch (e) {}
 
         // Datum & voorganger instellen
         const datumInp = document.getElementById('datumInput');
@@ -9349,31 +9362,10 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         try {
             await authKlaar;
 
-            // Controleer of de huidige actieve archief-ID bij deze dienst hoort (datum + voorganger, zodat ochtend- en middagdienst elkaar nooit overschrijven!)
-            const opgArchiefDatum = localStorage.getItem('actiefArchiefDatum') || '';
-            const opgArchiefVoorganger = localStorage.getItem('actiefArchiefVoorganger') || '';
-            const datumVeranderd = Boolean(opgArchiefDatum && datum && opgArchiefDatum !== datum);
-            const werdZonderDatumNaarMetDatum = false; // Zonder datum -> datum invullen werkt juist hetzelfde kladje bij!
-            const hadDatumNuLeeg = Boolean(opgArchiefDatum && !datum);
-            const voorgangerVeranderd = Boolean(opgArchiefVoorganger && voorganger && opgArchiefVoorganger.toLowerCase() !== voorganger.toLowerCase());
-
-            if (actiefArchiefDocId && (datumVeranderd || voorgangerVeranderd || hadDatumNuLeeg)) {
-                let nieuwDocId = null;
-                try { nieuwDocId = db.collection("liturgieen").doc().id; } catch(e) { nieuwDocId = 'liturgie_' + Date.now(); }
-                actiefArchiefDocId = nieuwDocId;
-                try {
-                    localStorage.setItem('actiefArchiefDocId', nieuwDocId);
-                    if (datum) localStorage.setItem('actiefArchiefDatum', datum);
-                    else localStorage.removeItem('actiefArchiefDatum');
-                    if (voorganger) localStorage.setItem('actiefArchiefVoorganger', voorganger);
-                    else localStorage.removeItem('actiefArchiefVoorganger');
-                    const slug = (typeof window.getActieveGemeenteSlug === 'function') ? window.getActieveGemeenteSlug() : 'bethel';
-                    localStorage.removeItem(`actieveMeeleesMeta_${slug}`);
-                } catch (e) {}
-            }
-
-            // Deduplicatie over apparaten heen: als we nog geen actiefArchiefDocId hebben maar wel datum + voorganger,
-            // zoek of deze exacte dienst al bestaat voor deze gemeente en werk die bij i.p.v. een dubbele te maken.
+            // Stabiel Archief-ID: zolang je aan deze dienst werkt, houden we ALTIJD hetzelfde actiefArchiefDocId up-to-date!
+            // Zo ontstaan er nooit meer 3-4 dubbele diensten wanneer je tussendoor datum, voorganger of liederen aanvult.
+            // Deduplicatie over apparaten heen: alleen als er nog géén actiefArchiefDocId bestaat én datum + voorganger zijn ingevuld,
+            // koppelen we aan een bestaande dienst met exact die datum + voorganger voor deze gemeente.
             if (!actiefArchiefDocId && datum && voorganger) {
                 try {
                     const doelSleutel = maakDienstSleutel(datum, voorganger);
@@ -9381,7 +9373,7 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                     dupSnap.forEach(doc => {
                         if (actiefArchiefDocId || doc.id.startsWith('sys_') || doc.id.startsWith('__')) return;
                         const dd = doc.data() || {};
-                        if (dd.bron === 'dominee' || dd.bron === 'systeem_log' || dd.bron === 'systeem_users' || dd.bron === 'systeem_brein') return;
+                        if (dd.bron === 'dominee' || String(dd.bron || '').startsWith('systeem_')) return;
                         const docGem = (dd.gemeente || STANDAARD_GEMEENTE).toLowerCase().trim();
                         if (docGem === huidigeGem.toLowerCase().trim() && maakDienstSleutel(dd.datum, dd.voorganger) === doelSleutel) {
                             actiefArchiefDocId = doc.id;
@@ -9468,11 +9460,13 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 ? d.datum
                 : (eersteLied ? `Zonder datum · ${eersteLied}` : 'Zonder datum');
             const isActiefDoc = (actiefArchiefDocId && actiefArchiefDocId === doc.id);
+            const kortId = String(doc.id || '').slice(-5);
 
             const badgesHtml = [
+                isActiefDoc ? `<span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">● Nu geopend</span>` : '',
                 isGeexp ? '<span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">✓ Geëxporteerd</span>' : '<span class="px-1.5 py-0.5 rounded-md text-[9px] font-semibold bg-gray-200/80 text-gray-600 dark:bg-white/10 dark:text-gray-300">Klad</span>',
                 heeftTikkie ? '<span class="px-1.5 py-0.5 rounded-md text-[9px] font-semibold bg-blue-100/80 text-[#007AFF] dark:bg-blue-950/60 dark:text-blue-300">💳 Tikkie</span>' : '',
-                isActiefDoc ? '<span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">Actief</span>' : ''
+                `<span class="px-1.5 py-0.5 rounded-md text-[9px] font-mono text-gray-400 dark:text-gray-500 bg-black/[0.03] dark:bg-white/[0.04]" title="Archief-ID: ${escapeHtml(doc.id)}">#${escapeHtml(kortId)}</span>`
             ].filter(Boolean).join(' ');
 
             const rij = document.createElement('div');
@@ -9536,12 +9530,109 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                 }
             });
             _archiefItemsCache = gefilterd;
+            const dubBtn = document.getElementById('archiefRuimDubbelenBtn');
+            if (dubBtn) {
+                const dubs = vindDubbeleArchiefDocs(gefilterd);
+                dubBtn.classList.toggle('hidden', dubs.length === 0);
+                if (dubs.length > 0) dubBtn.textContent = `🧹 ${dubs.length} dubbel${dubs.length === 1 ? 'e' : 'en'}`;
+            }
             renderArchiefKaarten(gefilterd);
         } catch (e) {
             console.error("Archief laden mislukt:", e);
             lijst.innerHTML = '<p class="text-xs text-[#FF3B30] text-center py-3">Kon archief niet laden.</p>';
         }
     }
+
+    function vindDubbeleArchiefDocs(items) {
+        // Detecteert oude dubbele kladjes met dezelfde datum + voorganger (of oude spook-kladjes zonder voorganger
+        // terwijl er op diezelfde datum al een completere/geëxporteerde dienst bestaat).
+        const teVerwijderen = [];
+        const gezienSleutel = new Map();
+        const metVoorgangerOpDatum = new Set();
+        (items || []).forEach(({ d }) => {
+            const dat = String(d.datum || '').trim().toLowerCase();
+            const vg = String(d.voorganger || '').trim().toLowerCase();
+            if (dat && dat !== 'zonder datum' && vg) metVoorgangerOpDatum.add(dat);
+        });
+        (items || []).forEach(({ doc, d }) => {
+            if (actiefArchiefDocId && doc.id === actiefArchiefDocId) return;
+            const dat = String(d.datum || '').trim().toLowerCase();
+            const vg = String(d.voorganger || '').trim().toLowerCase();
+            const isKlad = !d.geexporteerd;
+            // Spook-kladje zonder voorganger op een datum waar al een dienst mét voorganger staat
+            if (isKlad && !vg && dat && dat !== 'zonder datum' && metVoorgangerOpDatum.has(dat)) {
+                teVerwijderen.push({ doc, d });
+                return;
+            }
+            // Identieke datum + voorganger (lijst is al gesorteerd nieuwste eerst -> bewaar de eerste/geëxporteerde)
+            const sleutel = `${dat}||${vg}`;
+            if (dat && dat !== 'zonder datum') {
+                if (gezienSleutel.has(sleutel) && isKlad) {
+                    teVerwijderen.push({ doc, d });
+                    return;
+                }
+                gezienSleutel.set(sleutel, doc.id);
+            }
+        });
+        return teVerwijderen;
+    }
+
+    window.ruimDubbeleArchiefDienstenOp = async function() {
+        const dubs = vindDubbeleArchiefDocs(_archiefItemsCache);
+        if (dubs.length === 0) {
+            window.toonToast('Geen dubbele kladjes gevonden in het archief.', 'info');
+            return;
+        }
+        const akkoord = await window.vraagBevestiging({
+            icoon: '🧹',
+            titel: `${dubs.length} dubbele kladjes opruimen?`,
+            tekst: 'Oude dubbele klad-versies (zoals kopieën zonder dominee-naam op dezelfde datum) worden verwijderd. Je nieuwste en geëxporteerde diensten blijven bewaard.',
+            okTekst: 'Opruimen',
+            destructief: true
+        });
+        if (!akkoord) return;
+        await Promise.all(dubs.map(({ doc }) => doc.ref.delete().catch(() => {})));
+        window.toonToast(`🧹 ${dubs.length} dubbele kladjes opgeruimd!`, 'success');
+        laadArchiefLijst();
+    };
+
+    window.startNieuweArchiefDienst = async function() {
+        if (liturgieVolgorde.length > 0) {
+            const akkoord = await window.vraagBevestiging({
+                icoon: '➕',
+                titel: 'Nieuwe dienst starten?',
+                tekst: 'Je huidige dienst blijft veilig in het archief staan en je begint met een schone liturgie en een nieuw uniek Archief-ID.',
+                okTekst: 'Nieuwe dienst starten'
+            });
+            if (!akkoord) return;
+            await window.slaLiturgieOp(true);
+        }
+        let nieuwId = null;
+        try { nieuwId = db.collection("liturgieen").doc().id; } catch (e) { nieuwId = 'liturgie_' + Date.now(); }
+        actiefArchiefDocId = nieuwId;
+        _laatsteArchiefHash = '';
+        liturgieVolgorde = [];
+        try {
+            localStorage.setItem('actiefArchiefDocId', nieuwId);
+            localStorage.removeItem('actiefArchiefDatum');
+            localStorage.removeItem('actiefArchiefVoorganger');
+            localStorage.removeItem('opgeslagenDienstDatum');
+            localStorage.removeItem('opgeslagenDienstVoorganger');
+            localStorage.removeItem(LITURGIE_OPSLAG_SLEUTEL);
+            const slug = (typeof window.getActieveGemeenteSlug === 'function') ? window.getActieveGemeenteSlug() : 'bethel';
+            localStorage.removeItem(`actieveMeeleesMeta_${slug}`);
+        } catch (e) {}
+        if (window.KerkDB && typeof window.KerkDB.removeItem === 'function') {
+            window.KerkDB.removeItem('actieveLiturgieVolledig').catch(function() {});
+        }
+        const dEl = document.getElementById('datumInput');
+        const vEl = document.getElementById('voorgangerInput');
+        if (dEl) dEl.value = '';
+        if (vEl) vEl.value = '';
+        document.getElementById('archiefModal')?.classList.add('hidden');
+        window.tekenVolgorde();
+        window.toonToast('✨ Nieuwe dienst gestart met een eigen Archief-ID!', 'success');
+    };
 
     function laadArchiefLiturgie(data, docId = null) {
         // 1. Bepaal op lokale kalenderdag of deze dienst van een eerdere dag is (zodat we automatisch een nieuwe Meelees-QR en actuele Collecte-QR kunnen invoegen)
@@ -14571,12 +14662,120 @@ Bijbelliederen`;
         }
     };
 
+    window.wisInlineTekst = function(index) {
+        const textarea = document.getElementById(`inlineTekst_${index}`);
+        if (textarea) {
+            textarea.value = '';
+            textarea.focus();
+        }
+        window.verwerkInlineTekst(index);
+    };
+
+    window.slaInlineMismatchAlsJuisteLiedOp = async function(index) {
+        const item = window.gevondenImportItems && window.gevondenImportItems[index];
+        if (!item || !item._nummerMismatch || !item._ruweMismatchTekst) return;
+        const doelTitel = item._nummerMismatch.voorgesteldTitel;
+        const schoon = (typeof window.normaliseerLiedTekstKopjes === 'function')
+            ? window.normaliseerLiedTekstKopjes(item._ruweMismatchTekst, doelTitel)
+            : item._ruweMismatchTekst;
+        await slaLiedOpInCloud(doelTitel, schoon);
+        if (typeof bouwZoekLijst === 'function') bouwZoekLijst();
+        window.wisInlineTekst(index);
+        window.toonToast(`✅ Opgeslagen als "${doelTitel}"! Plak nu de tekst van ${item.titel}.`, 'success');
+    };
+
+    window.koppelInlineItemAanMismatchTitel = function(index) {
+        const item = window.gevondenImportItems && window.gevondenImportItems[index];
+        if (!item || !item._nummerMismatch || !item._ruweMismatchTekst) return;
+        const nieuwTitel = item._nummerMismatch.voorgesteldTitel;
+        const ruweTekst = item._ruweMismatchTekst;
+        item.titel = nieuwTitel;
+        item._nummerMismatch = null;
+        item._ruweMismatchTekst = '';
+        const schoon = (typeof window.normaliseerLiedTekstKopjes === 'function')
+            ? window.normaliseerLiedTekstKopjes(ruweTekst, nieuwTitel)
+            : ruweTekst;
+        item.definitieveTekst = schoon;
+        item.inCloud = true;
+        item.isNieuwIngevuld = true;
+        slaLiedOpInCloud(nieuwTitel, schoon);
+        if (typeof bouwZoekLijst === 'function') bouwZoekLijst();
+        window.renderImportStap2Kaarten();
+        window.toonToast(`🔄 Gekoppeld en opgeslagen als "${nieuwTitel}"!`, 'success');
+    };
+
+    window.verplaatsInlineTekstNaarItem = function(vanIdx, naarIdx) {
+        const vanItem = window.gevondenImportItems && window.gevondenImportItems[vanIdx];
+        const naarItem = window.gevondenImportItems && window.gevondenImportItems[naarIdx];
+        if (!vanItem || !naarItem || !vanItem._ruweMismatchTekst) return;
+        const ruweTekst = vanItem._ruweMismatchTekst;
+        window.wisInlineTekst(vanIdx);
+        const doelBox = document.getElementById(`inlinePlakBox_${naarIdx}`);
+        if (doelBox) doelBox.classList.remove('hidden');
+        const doelTa = document.getElementById(`inlineTekst_${naarIdx}`);
+        if (doelTa) {
+            doelTa.value = ruweTekst;
+            window.verwerkInlineTekst(naarIdx);
+            doelTa.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        window.toonToast(`✨ Tekst slim verplaatst naar "${naarItem.titel}"!`, 'success');
+    };
+
     window.verwerkInlineTekst = function(index) {
         const item = window.gevondenImportItems[index];
         if (!item) return;
         const textarea = document.getElementById(`inlineTekst_${index}`);
         if (!textarea) return;
-        let val = textarea.value.trim();
+        const ruweVal = textarea.value.trim();
+        const badgeEl = document.getElementById(`itemBadge_${index}`);
+        const feedbackEl = document.getElementById(`inlineStatus_${index}`);
+        const chipContainer = document.getElementById(`inlineChipsContainer_${index}`);
+
+        item._nummerMismatch = null;
+        item._ruweMismatchTekst = '';
+
+        // 1. Slimme nummer-check VÓÓR normalisatie (zodat "344:1" bij doel "Weerklank Lied 555" direct wordt herkend!)
+        let nummerCheck = { status: 'ok' };
+        if (ruweVal && typeof window.controleerLiedNummerMismatch === 'function') {
+            nummerCheck = window.controleerLiedNummerMismatch(ruweVal, item.titel || '');
+        }
+        if (nummerCheck.status === 'mismatch') {
+            item._nummerMismatch = nummerCheck;
+            item._ruweMismatchTekst = ruweVal;
+            item.definitieveTekst = '';
+            item.inCloud = false;
+            item.isNieuwIngevuld = false;
+            if (badgeEl) {
+                badgeEl.className = "text-red-700 bg-red-50 dark:bg-red-950/50 dark:text-red-300 px-2 py-0.5 rounded font-bold text-[10px] uppercase tracking-wide border border-red-300/70";
+                badgeEl.innerText = `🚨 Verkeerd lied (nr. ${nummerCheck.primairGevondenNr})`;
+            }
+            // Kijk of een ander ontbrekend item in Stap 2 wél dit liednummer verwacht!
+            const matchIdx = (window.gevondenImportItems || []).findIndex((other, oIdx) => {
+                if (oIdx === index || !other || other.type !== 'Zang') return false;
+                const m = String(other.titel || '').match(/\b(\d+[a-zA-Z]?)\b/);
+                return m && m[1].toLowerCase() === nummerCheck.primairGevondenNr.toLowerCase();
+            });
+            const verplaatsKnop = matchIdx >= 0
+                ? `<button type="button" onclick="event.stopPropagation(); window.verplaatsInlineTekstNaarItem(${index}, ${matchIdx})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#007AFF] hover:bg-blue-600 text-white cursor-pointer">✨ Verplaats naar ${escapeHtml(window.gevondenImportItems[matchIdx].titel)}</button>`
+                : '';
+            if (feedbackEl) {
+                feedbackEl.classList.remove('hidden');
+                feedbackEl.innerHTML = `
+                    <div class="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-red-800 dark:text-red-200 space-y-2">
+                        <div class="text-[11px] font-bold">🚨 Verkeerd lied geplakt? Je bent bezig met "${escapeHtml(item.titel)}", maar deze tekst lijkt van lied <u>${escapeHtml(nummerCheck.primairGevondenNr)}</u>!</div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            ${verplaatsKnop}
+                            <button type="button" onclick="event.stopPropagation(); window.slaInlineMismatchAlsJuisteLiedOp(${index})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">💾 Opslaan als ${escapeHtml(nummerCheck.voorgesteldTitel)}</button>
+                            <button type="button" onclick="event.stopPropagation(); window.koppelInlineItemAanMismatchTitel(${index})" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-white/10 text-gray-800 dark:text-white border border-gray-200 dark:border-white/15 hover:bg-gray-50 cursor-pointer">🔄 Wijzig item naar ${escapeHtml(nummerCheck.voorgesteldTitel)}</button>
+                            <button type="button" onclick="event.stopPropagation(); window.wisInlineTekst(${index})" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/40 cursor-pointer">🗑️ Wis</button>
+                        </div>
+                    </div>`;
+            }
+            if (chipContainer) chipContainer.classList.add('hidden');
+            return;
+        }
+
+        let val = ruweVal;
         if (val && typeof window.normaliseerLiedTekstKopjes === 'function') {
             const heeftLboFormaat = /(?:^|\n)\s*(?:(?:DNP\s*)?(?:Psalm(?:en)?|Ps\.?|Weerklank(?:\s+Lied)?|Op\s+Toonhoogte|OTH|Opwekking|Opw\.?|Liedboek|Lied|Gezang|Gez\.?|Hemelhoog|HH|ELB|JdH)\s+)?\d+[a-zA-Z]?\s*:\s*\d{1,2}\b|(?:^|\n)\s*\d{1,2}\.\s*\n\s*\n|[A-Za-z\u00C0-\u017E]_[A-Za-z\u00C0-\u017E]/i.test(val);
             if (heeftLboFormaat) {
@@ -14588,10 +14787,6 @@ Bijbelliederen`;
             }
         }
         item.definitieveTekst = val;
-
-        const badgeEl = document.getElementById(`itemBadge_${index}`);
-        const feedbackEl = document.getElementById(`inlineStatus_${index}`);
-        const chipContainer = document.getElementById(`inlineChipsContainer_${index}`);
 
         if (val.length > 0) {
             item.inCloud = true;
@@ -14626,8 +14821,11 @@ Bijbelliederen`;
                 const gekozenStr = (item.geselecteerdeVerzen && item.geselecteerdeVerzen.length > 0)
                     ? ` · Verzen ${item.geselecteerdeVerzen.join(', ')} actief`
                     : ' · Alle coupletten actief';
+                const filterInfo = nummerCheck.status === 'multi_filtered'
+                    ? ` · <span class="text-emerald-700 dark:text-emerald-300">✨ Alleen nr. ${escapeHtml(nummerCheck.verwachtNr)} uitgefilterd</span>`
+                    : '';
                 const mistWaarschuwing = nogMist ? ` · <span class="text-amber-700 dark:text-amber-300">⚠️ Vers ${escapeHtml(item.ontbrekendeVerzen.join(', '))} staat nog niet in deze tekst!</span>` : ' · Wordt direct opgeslagen in Cloud!';
-                feedbackEl.innerHTML = `✓ <b>${verzen.length} couplet(ten)</b> herkend${gekozenStr}${mistWaarschuwing}`;
+                feedbackEl.innerHTML = `✓ <b>${verzen.length} couplet(ten)</b> herkend${gekozenStr}${filterInfo}${mistWaarschuwing}`;
             }
             if (chipContainer) {
                 chipContainer.classList.remove('hidden');
@@ -15193,6 +15391,18 @@ ${veiligeTekst}
     };
 
     window.voegImportToe = function() {
+        // Blokkeer toevoegen zolang er ergens een verkeerd liednummer geplakt staat (bijv. tekst van 344 bij 555)
+        const mismatchIdx = (window.gevondenImportItems || []).findIndex((item, idx) => {
+            const cb = document.getElementById(`importCheck_${idx}`);
+            return cb && cb.checked && item && item._nummerMismatch;
+        });
+        if (mismatchIdx >= 0) {
+            const misItem = window.gevondenImportItems[mismatchIdx];
+            window.toonToast(`🚨 Let op: bij "${misItem.titel}" staat tekst van lied ${misItem._nummerMismatch.primairGevondenNr}. Koppel eerst goed of wis het vakje.`, 'error');
+            document.getElementById(`inlineTekst_${mismatchIdx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+        }
+
         let directItems = [];
         let teVerwerken = [];
 
@@ -15396,17 +15606,83 @@ ${veiligeTekst}
         if (window.lockBodyScroll) window.lockBodyScroll(true, 'ontbrekendeLiederenModal');
     };
 
+    window.wisOntbrekendTa = function(gIdx) {
+        const ta = document.getElementById(`ontbrekendTa_${gIdx}`);
+        if (ta) { ta.value = ''; ta.focus(); }
+        window.verwerkOntbrekendLiedPlak(gIdx);
+    };
+
+    window.slaOntbrekendMismatchAlsJuisteLiedOp = async function(gIdx) {
+        const g = window._ontbrekendeGroepen && window._ontbrekendeGroepen[gIdx];
+        if (!g || !g._nummerMismatch || !g._ruweMismatchTekst) return;
+        const doelTitel = g._nummerMismatch.voorgesteldTitel;
+        const schoon = (typeof window.normaliseerLiedTekstKopjes === 'function')
+            ? window.normaliseerLiedTekstKopjes(g._ruweMismatchTekst, doelTitel)
+            : g._ruweMismatchTekst;
+        await slaLiedOpInCloud(doelTitel, schoon);
+        if (typeof bouwZoekLijst === 'function') bouwZoekLijst();
+        window.wisOntbrekendTa(gIdx);
+        window.toonToast(`✅ Opgeslagen als "${doelTitel}"! Plak nu de tekst van ${g.basisTitel}.`, 'success');
+    };
+
+    window.verplaatsOntbrekendTekst = function(vanGIdx, naarGIdx) {
+        const vanG = window._ontbrekendeGroepen && window._ontbrekendeGroepen[vanGIdx];
+        const naarG = window._ontbrekendeGroepen && window._ontbrekendeGroepen[naarGIdx];
+        if (!vanG || !naarG || !vanG._ruweMismatchTekst) return;
+        const ruw = vanG._ruweMismatchTekst;
+        window.wisOntbrekendTa(vanGIdx);
+        const doelTa = document.getElementById(`ontbrekendTa_${naarGIdx}`);
+        if (doelTa) {
+            doelTa.value = ruw;
+            window.verwerkOntbrekendLiedPlak(naarGIdx);
+            doelTa.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        window.toonToast(`✨ Tekst slim verplaatst naar "${naarG.basisTitel}"!`, 'success');
+    };
+
     window.verwerkOntbrekendLiedPlak = function(gIdx) {
         const g = window._ontbrekendeGroepen && window._ontbrekendeGroepen[gIdx];
         const ta = document.getElementById(`ontbrekendTa_${gIdx}`);
         const statusEl = document.getElementById(`ontbrekendStatus_${gIdx}`);
         if (!g || !ta || !statusEl) return;
 
-        let val = (ta.value || '').trim();
-        if (!val) {
+        g._nummerMismatch = null;
+        g._ruweMismatchTekst = '';
+
+        const ruweVal = (ta.value || '').trim();
+        if (!ruweVal) {
             statusEl.classList.add('hidden');
             return;
         }
+
+        // Slimme nummer-check VÓÓR normalisatie (voorkomt dat tekst van 344 onder 555 wordt opgeslagen!)
+        if (typeof window.controleerLiedNummerMismatch === 'function') {
+            const check = window.controleerLiedNummerMismatch(ruweVal, g.basisTitel);
+            if (check.status === 'mismatch') {
+                g._nummerMismatch = check;
+                g._ruweMismatchTekst = ruweVal;
+                const matchGIdx = (window._ontbrekendeGroepen || []).findIndex((other, oIdx) => {
+                    if (oIdx === gIdx || !other) return false;
+                    const m = String(other.basisTitel || '').match(/\b(\d+[a-zA-Z]?)\b/);
+                    return m && m[1].toLowerCase() === check.primairGevondenNr.toLowerCase();
+                });
+                const verplaatsKnop = matchGIdx >= 0
+                    ? `<button type="button" onclick="window.verplaatsOntbrekendTekst(${gIdx}, ${matchGIdx})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#007AFF] hover:bg-blue-600 text-white cursor-pointer">✨ Verplaats naar ${escapeHtml(window._ontbrekendeGroepen[matchGIdx].basisTitel)}</button>`
+                    : '';
+                statusEl.classList.remove('hidden');
+                statusEl.className = 'text-[11px] font-semibold px-3 py-2 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-200 border border-red-200 dark:border-red-800/60 space-y-2';
+                statusEl.innerHTML = `
+                    <div>🚨 Verkeerd lied geplakt? Je bent bezig met "${escapeHtml(g.basisTitel)}", maar deze tekst lijkt van lied <u>${escapeHtml(check.primairGevondenNr)}</u>!</div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        ${verplaatsKnop}
+                        <button type="button" onclick="window.slaOntbrekendMismatchAlsJuisteLiedOp(${gIdx})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">💾 Opslaan als ${escapeHtml(check.voorgesteldTitel)}</button>
+                        <button type="button" onclick="window.wisOntbrekendTa(${gIdx})" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/40 cursor-pointer">🗑️ Wis</button>
+                    </div>`;
+                return;
+            }
+        }
+
+        let val = ruweVal;
         if (typeof window.normaliseerLiedTekstKopjes === 'function') {
             const heeftLbo = /(?:^|\n)\s*(?:(?:DNP\s*)?(?:Psalm(?:en)?|Ps\.?|Weerklank(?:\s+Lied)?|Op\s+Toonhoogte|OTH|Opwekking|Opw\.?|Liedboek|Lied|Gezang|Gez\.?|Hemelhoog|HH|ELB|JdH)\s+)?\d+[a-zA-Z]?\s*:\s*\d{1,2}\b|(?:^|\n)\s*(?:Vers|Couplet|Strofe)\s+\d{1,2}\b|(?:^|\n)\s*\d{1,2}\.\s*\n\s*\n|[A-Za-z\u00C0-\u017E]_[A-Za-z\u00C0-\u017E]/i.test(val);
             if (heeftLbo) {
@@ -15434,6 +15710,14 @@ ${veiligeTekst}
 
     window.slaAlleOntbrekendeLiederenOp = async function() {
         const groepen = window._ontbrekendeGroepen || [];
+        // Blokkeer opslaan als er nog een onopgeloste nummer-mismatch is (bijv. 344 geplakt bij 555)
+        const mismatchGIdx = groepen.findIndex(g => g && g._nummerMismatch);
+        if (mismatchGIdx >= 0) {
+            const g = groepen[mismatchGIdx];
+            window.toonToast(`🚨 Let op: bij "${g.basisTitel}" staat tekst van lied ${g._nummerMismatch.primairGevondenNr}. Sla eerst op onder het juiste nummer of wis het vakje.`, 'error');
+            document.getElementById(`ontbrekendTa_${mismatchGIdx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+        }
         const knop = document.getElementById('ontbrekendeOpslaanKnop');
         if (knop) { knop.disabled = true; knop.textContent = 'Bezig met opslaan...'; }
 
