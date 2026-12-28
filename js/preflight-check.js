@@ -430,9 +430,7 @@
 
         const preflightLabel = document.getElementById('preflightMailBtnLabel');
         if (preflightLabel) {
-            let saved = 'sempjons@gmail.com';
-            try { saved = localStorage.getItem('liturgieBestemmingEmail') || saved; } catch (e) {}
-            preflightLabel.textContent = `Mail naar ${saved}`;
+            preflightLabel.textContent = 'Mail naar liturgie@cgkmaassluis.nl';
         }
 
         const bannerBox = document.getElementById('preflightBannerBox');

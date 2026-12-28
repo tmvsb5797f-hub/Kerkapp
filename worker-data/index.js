@@ -36,11 +36,10 @@ function opruimRateMap() {
 }
 
 function originToegestaan(origin) {
-  if (!origin) return false;
+  if (!origin || origin === "null") return false;
   return origin === "https://tmvsb5797f-hub.github.io" ||
     origin.startsWith("http://localhost") ||
-    origin.startsWith("http://127.0.0.1") ||
-    origin === "null";
+    origin.startsWith("http://127.0.0.1");
 }
 
 function corsHeaders(origin) {

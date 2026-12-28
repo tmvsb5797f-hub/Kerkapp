@@ -82,7 +82,7 @@
 <script src="js/liturgie-import.js"></script>
 <script src="js/liederen-engine.js"></script>
 <script src="js/bijbel-ref.js"></script>
-<script src="js/auth-admin.js?v=102"></script>
+<script src="js/auth-admin.js"></script>
 <script src="js/leer-brein.js"></script>
 <script src="js/seizoen-thema.js"></script>
 <script src="js/admin-tools.js"></script>
@@ -3189,7 +3189,7 @@
                     <div class="flex flex-col sm:flex-row gap-2 pt-0.5">
                         <div class="relative flex-grow">
                             <label for="liturgieMijnEmailInput" class="sr-only">E-mailadres ontvanger</label>
-                            <input type="email" id="liturgieMijnEmailInput" placeholder="sempjons@gmail.com" value="sempjons@gmail.com"
+                            <input type="email" id="liturgieMijnEmailInput" placeholder="liturgie@cgkmaassluis.nl" value="liturgie@cgkmaassluis.nl"
                                 class="w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-2 text-xs text-[#1D1D1F] dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-500 transition-all font-medium"
                                 oninput="window.slaLiturgieEmailOp(this.value)"
                                 onkeypress="if(event.key === 'Enter') stuurLiturgieNaarMij()">
@@ -6929,12 +6929,12 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
                         <button type="button" onclick="window.activeerMeeleesUitGeschiedenis(${index})" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${isActief ? 'bg-[#007AFF] text-white' : 'bg-blue-50 dark:bg-blue-950/40 text-[#007AFF] dark:text-blue-300 hover:bg-blue-100'} transition-all active:scale-95 shadow-xs flex items-center gap-1">
                             ${isActief ? '✓ Actief' : 'Toon'}
                         </button>
-                        <button type="button" onclick="window.kopieerMeeleesUrlUitGeschiedenis('${escapeHtml(item.url)}')" class="p-1.5 rounded-xl text-gray-400 hover:text-[#007AFF] hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors" title="Kopieer link">
+                        <button type="button" onclick="window.kopieerMeeleesUrlUitGeschiedenis(${index})" class="p-1.5 rounded-xl text-gray-400 hover:text-[#007AFF] hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors" title="Kopieer link">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
                         </button>
-                        <a href="${item.url}" target="_blank" class="p-1.5 rounded-xl text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors" title="Open in browser">
+                        ${(typeof window.isVeiligeHttpsUrl === 'function' && window.isVeiligeHttpsUrl(item.url)) ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="p-1.5 rounded-xl text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors" title="Open in browser">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
-                        </a>
+                        </a>` : ''}
                         <button type="button" onclick="window.verwijderMeeleesUitGeschiedenis(${index}, event)" class="p-1.5 rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors" title="Verwijder uit geschiedenis">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                         </button>
@@ -6966,7 +6966,14 @@ Geef UITSLUITEND een geldig JSON-object terug met exact deze keys (alle kleuren 
         window.toonToast("✅ QR-code geladen en actief gemaakt!", "success");
     };
 
-    window.kopieerMeeleesUrlUitGeschiedenis = function(url) {
+    window.kopieerMeeleesUrlUitGeschiedenis = function(urlOrIndex) {
+        let url = '';
+        if (typeof urlOrIndex === 'number') {
+            const gesch = window.getMeeleesGeschiedenis();
+            url = (gesch[urlOrIndex] && gesch[urlOrIndex].url) ? gesch[urlOrIndex].url : '';
+        } else {
+            url = String(urlOrIndex || '');
+        }
         if (!url) return;
         try { navigator.clipboard.writeText(url); } catch (e) {
             const ta = document.createElement('textarea');
@@ -15518,7 +15525,7 @@ ${veiligeTekst}
         const neeBox = document.getElementById('importBreinNeeBox');
         const inp = document.getElementById('importBreinOpmerkingInput');
         const opmerking = inp ? inp.value.trim() : '';
-        const brontekst = document.getElementById('importTekstArea')?.value || '';
+        const brontekst = document.getElementById('importTekst')?.value || '';
         if (window.LeerBrein && typeof window.LeerBrein.stuurFeedback === 'function') {
             await window.LeerBrein.stuurFeedback(positief, opmerking, brontekst);
         }
@@ -17267,8 +17274,10 @@ Antwoord UITSLUITEND in valide JSON:
         grid.classList.remove('hidden');
         if (leegState) leegState.classList.add('hidden');
 
+        window._liedBeheerGefilterd = gefilterd;
+
         let cardsHtml = '';
-        gefilterd.forEach(titel => {
+        gefilterd.forEach((titel, idx) => {
             const bundel = window.bepaalLiedBundel(titel);
             const badgeInfo = window.getBundelBadgeInfo(bundel);
             const tekst = window.haalLiedTekstUitDatabase(titel);
@@ -17288,14 +17297,14 @@ Antwoord UITSLUITEND in valide JSON:
                     </div>
 
                     <div class="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-white/10 gap-1.5">
-                        <button type="button" onclick="window.voegLiedUitBeheerToeAanLiturgie('${escapeHtml(titel).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 text-[#007AFF] text-[11px] font-semibold transition-all active:scale-95 flex items-center gap-1" title="Voeg direct toe aan de liturgie">
+                        <button type="button" onclick="window.liedBeheerActieOpIndex('toevoegen', ${idx})" class="px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 text-[#007AFF] text-[11px] font-semibold transition-all active:scale-95 flex items-center gap-1" title="Voeg direct toe aan de liturgie">
                             <span>➕ Liturgie</span>
                         </button>
                         <div class="flex items-center gap-1">
-                            <button type="button" onclick="window.openLiedEditor('${escapeHtml(titel).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/10 dark:hover:bg-white/15 text-gray-700 dark:text-gray-200 text-[11px] font-bold transition-all active:scale-95 flex items-center gap-1" title="Liedtekst bewerken">
+                            <button type="button" onclick="window.liedBeheerActieOpIndex('bewerken', ${idx})" class="px-2.5 py-1 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/10 dark:hover:bg-white/15 text-gray-700 dark:text-gray-200 text-[11px] font-bold transition-all active:scale-95 flex items-center gap-1" title="Liedtekst bewerken">
                                 <span>✏️ Bewerk</span>
                             </button>
-                            <button type="button" onclick="window.verwijderLiedBeheer('${escapeHtml(titel).replace(/'/g, "\\'")}')" class="p-1 rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors" title="Lied verwijderen">
+                            <button type="button" onclick="window.liedBeheerActieOpIndex('verwijderen', ${idx})" class="p-1 rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors" title="Lied verwijderen">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                             </button>
                         </div>
@@ -17305,6 +17314,15 @@ Antwoord UITSLUITEND in valide JSON:
         });
 
         grid.innerHTML = cardsHtml;
+    };
+
+    window.liedBeheerActieOpIndex = function(actie, idx) {
+        const lijst = window._liedBeheerGefilterd || [];
+        const titel = lijst[idx];
+        if (!titel) return;
+        if (actie === 'toevoegen') window.voegLiedUitBeheerToeAanLiturgie(titel);
+        else if (actie === 'bewerken') window.openLiedEditor(titel);
+        else if (actie === 'verwijderen') window.verwijderLiedBeheer(titel);
     };
 
     window.openLiedEditor = function(titel = '') {

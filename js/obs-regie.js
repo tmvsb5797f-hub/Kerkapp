@@ -3167,7 +3167,16 @@ Van harte Gods zegen toegewenst!`;
                     const isActief = sIdx === idx;
                     const row = document.createElement('div');
                     row.style.cssText = `padding:5px 8px;border-radius:6px;font-size:11px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;transition:all 0.12s;${isActief ? 'background:#007AFF;color:#ffffff;font-weight:700;box-shadow:0 2px 8px rgba(0,122,255,0.35);' : 'background:#131d2e;color:#cbd5e1;'}`;
-                    row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:6px;">${sIdx + 1}. ${s.subtitel || s.titel}</span>${isActief ? '<span style="font-weight:800;font-size:10px;">✓</span>' : ''}`;
+                    const titleSpan = document.createElement('span');
+                    titleSpan.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:6px;';
+                    titleSpan.textContent = `${sIdx + 1}. ${s.subtitel || s.titel || ''}`;
+                    row.appendChild(titleSpan);
+                    if (isActief) {
+                        const checkSpan = document.createElement('span');
+                        checkSpan.style.cssText = 'font-weight:800;font-size:10px;';
+                        checkSpan.textContent = '✓';
+                        row.appendChild(checkSpan);
+                    }
                     row.onclick = () => {
                         state.currentIndex = sIdx;
                         state.isBlackout = false;
@@ -3434,7 +3443,15 @@ Van harte Gods zegen toegewenst!`;
                     const isActief = sIdx === idx;
                     const row = document.createElement('div');
                     row.style.cssText = `padding:10px 12px;border-radius:10px;font-size:13px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;${isActief ? 'background:#007AFF;color:#ffffff;font-weight:700;' : 'background:#090d16;color:#cbd5e1;border:1px solid #1e293b;'}`;
-                    row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:8px;">${sIdx + 1}. ${s.subtitel || s.titel}</span>${isActief ? '<span>✓</span>' : ''}`;
+                    const titleSpan = document.createElement('span');
+                    titleSpan.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:8px;';
+                    titleSpan.textContent = `${sIdx + 1}. ${s.subtitel || s.titel || ''}`;
+                    row.appendChild(titleSpan);
+                    if (isActief) {
+                        const checkSpan = document.createElement('span');
+                        checkSpan.textContent = '✓';
+                        row.appendChild(checkSpan);
+                    }
                     row.onclick = () => {
                         trillen();
                         state.currentIndex = sIdx;

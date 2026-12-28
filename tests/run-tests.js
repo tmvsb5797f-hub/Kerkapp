@@ -1032,5 +1032,31 @@ test('Audit-fixes: AI-scanner apostrof-veilig, Preflight op mail, gemeente-archi
     assert.ok(html.includes('if (!res.ok) cloudOk = false;') && html.includes('return cloudOk;'), 'verwijderLiedUitCloud moet cloudOk status retourneren');
 });
 
+test('Diepe security- & DOM-audit fixes (v128): Liederenbeheer apostrof, Brein brontekst, Preflight-mail, Meelees XSS, OBS textContent & worker-data origin', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const preflightJs = fs.readFileSync(path.join(ROOT, 'js', 'preflight-check.js'), 'utf8');
+    const obsJs = fs.readFileSync(path.join(ROOT, 'js', 'obs-regie.js'), 'utf8');
+    const workerDataJs = fs.readFileSync(path.join(ROOT, 'worker-data', 'index.js'), 'utf8');
+
+    // 1. Liederenbeheer knoppen gebruiken veilige numerieke index
+    assert.ok(html.includes("window.liedBeheerActieOpIndex('toevoegen', ${idx})") && html.includes('window.liedBeheerActieOpIndex = function'), 'Liederenbeheer moet veilige numerieke index gebruiken bij apostrof-titels');
+
+    // 2. Zelflerend Brein leest #importTekst (niet het niet-bestaande #importTekstArea)
+    assert.ok(!html.includes("getElementById('importTekstArea')") && html.includes("getElementById('importTekst')?.value"), 'Brein-feedback moet #importTekst lezen');
+
+    // 3. Geen oude sempjons@gmail.com fallback meer in Preflight of Info-modal
+    assert.ok(!preflightJs.includes('sempjons@gmail.com') && preflightJs.includes('liturgie@cgkmaassluis.nl'), 'preflight-check.js mag geen sempjons@gmail.com meer bevatten');
+    assert.ok(!html.includes('sempjons@gmail.com'), 'index.html mag geen hardcoded sempjons@gmail.com meer bevatten');
+
+    // 4. Meelees-geschiedenis link is gevalideerd, geëscaped en heeft noopener noreferrer
+    assert.ok(html.includes('window.kopieerMeeleesUrlUitGeschiedenis(${index})') && html.includes('isVeiligeHttpsUrl(item.url)') && html.includes('<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer"'), 'Meelees-geschiedenis mist XSS/protocol-bescherming');
+
+    // 5. OBS Regie dialijst gebruikt textContent i.p.v. on-geëscapete innerHTML
+    assert.ok(!obsJs.includes('${sIdx + 1}. ${s.subtitel || s.titel}</span>'), 'obs-regie.js mag geen on-geëscapete diatitel in innerHTML zetten');
+
+    // 6. worker-data blokkeert Origin: null
+    assert.ok(workerDataJs.includes('origin === "null") return false'), 'worker-data moet Origin: null blokkeren');
+});
+
 console.log(`\nResultaat: ${geslaagd} geslaagd, ${gefaald} gefaald\n`);
 if (gefaald > 0) process.exit(1);
